@@ -42,8 +42,8 @@ function blankTile389(layer){
 function planCenter389(t,g){
   var art=artTarget388(t,g);if(!art.ok)return art;
   var layer=t.layers&&t.layers.getSelectedLayerObject&&t.layers.getSelectedLayerObject();
-  if(!layer||typeof layer.getCell!=='function'||typeof layer.setCell!=='function')
-    return{ok:false,error:'A grid layer with editable cells is required.'};
+  if(!layer||typeof layer.getCell!=='function'||!Array.isArray(layer.frames))
+    return{ok:false,error:'A Grid layer with loaded frames is required.'};
   var w=g.getGridWidth(),h=g.getGridHeight();
   var tile=blankTile389(layer);
   if(tile<0)return{ok:false,error:'A blank character is required to shift the artwork safely.'};
@@ -349,6 +349,15 @@ function requestCenterArtwork388(){
     if(plan.scrollFrames.indexOf(cur)>=0&&t.frames&&t.frames.gotoFrame)
       t.frames.gotoFrame(plan.reference);
   }catch(err){console.warn('[TEST393] frame navigation',err);}
+  if(done.dx===0&&done.dy===0){
+    // Keep the native dialog visible to explain why the workspace did not
+    // shift: an already-balanced Screen should be an explicit no-op.
+    $('#ricoDimCenterStatus388').text(
+      'Already balanced. Window Dimensions: Left '+done.windowLeft+
+      ', Right '+done.windowRight+'. No artwork movement needed.'
+    ).css('color','#9cddaa');
+    return;
+  }
   if(window.UI&&UI.closeDialog)UI.closeDialog();
   try{if(t.frames&&t.frames.updateFrameInfo)t.frames.updateFrameInfo();}catch(_){}
 }
