@@ -45,6 +45,7 @@ function normalized(frame,screen){
    direction:direction,scrollArea:Object.assign({},a)};
 }
 function install(){
+ h=window.RICO_TEST186_HORIZONTAL||h;
  if(!h||typeof h.collect!=='function')return false;
  if(h.collect.__ricoTest397){state.installed=true;return true;}
  var original=h.collect;
@@ -85,5 +86,15 @@ function install(){
 window.RICO_TEST397_HORIZONTAL_GUARD={
  version:397,state:state,normalize:normalized,install:install
 };
-install();
+if(!install()){
+ // Some older LVLLVL builds register their export engines after document
+ // initialization. Retry briefly without installing or altering other paths.
+ var attempts=0;
+ var retry=window.setInterval(function(){
+  if(install()||++attempts>=40){
+   window.clearInterval(retry);
+   if(!state.installed)console.warn('[RICO TEST397] Horizontal collector not installed: export engine missing.');
+  }
+ },500);
+}
 })();
