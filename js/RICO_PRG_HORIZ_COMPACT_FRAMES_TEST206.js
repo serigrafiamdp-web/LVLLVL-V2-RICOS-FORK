@@ -62,9 +62,20 @@ function synthCollect(self){
   if(t&&t!=='left'&&t!=='right')throw new Error('TEST206: frame '+(n+1)+' requiere scroll Left/Right o OFF; no se exporta otro efecto silenciosamente.');
   if(still){
    var w=frame.ricoWindowDimensionV1||{};
-   if(w.width!==40||w.height!==25)w={x:0,y:0,width:40,height:25};
-   var area=frame.ricoScrollAreaV1||{};
-   if(area.width<40||area.height<25)area={x:w.x||0,y:w.y||0,width:40,height:25};
+   if(w.width===41&&w.height===25){
+     // TEST397: match 41-column preview frame to the 40-column C64
+     // viewport without losing the project's centered X coordinate.
+     w=Object.assign({},w,{width:40});
+   }else if(w.width!==40||w.height!==25){
+     w={x:0,y:0,width:40,height:25};
+   }
+   var area=frame.ricoScrollAreaV1||{},wx=w.x||0,wy=w.y||0;
+   if(!Number.isInteger(area.x)||!Number.isInteger(area.y)||
+      !Number.isInteger(area.width)||!Number.isInteger(area.height)||
+      area.width<40||area.height<25||area.x>wx||area.y>wy||
+      area.x+area.width<wx+40||area.y+area.height<wy+25){
+      area={x:wx,y:wy,width:40,height:25};
+   }
    current=Object.assign({},frame,{ricoMapScrollV1:{type:'right',pixelsPerStep:1,ticksPerStep:1},ricoWindowDimensionV1:w,ricoScrollAreaV1:area});
   }
   var g=Object.create(gr);g.frames=[current];
