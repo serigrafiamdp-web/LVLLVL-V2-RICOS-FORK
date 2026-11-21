@@ -49,11 +49,10 @@ function planCenter389(t,g){
   if(tile<0)return{ok:false,error:'A blank character is required to shift the artwork safely.'};
   var blank={t:tile,fc:0,bc:-1};
   var r=art.rect,viewW=Math.min(40,w),viewH=Math.min(25,h);
-  // TEST390: center in the ACTUAL Screen (52 columns in EL VIEJO DE NINE),
-  // not at column 20 of an imaginary 40-column static preview.
-  // Separately center the 40x25 export viewport around that subject.
-  var wantX=Math.round((w-r.width)/2-r.x);
-  var wantY=Math.round((h-r.height)/2-r.y);
+  // TEST391: balance the ACTUAL occupied 40-column picture against the
+  // 52-column Screen. Do not center a single character (TEST388/390).
+  // The final shift is computed after all static frames are inspected.
+  var wantX=0,wantY=0;
   var staticFrames=[],scrollFrames=[],snapshots={},minX=w,minY=h,maxX=-1,maxY=-1;
   // Read/copy all cells before ANY mutations. This also ensures the source
   // remains stable while writing overlapping shifted destinations.
@@ -83,9 +82,18 @@ function planCenter389(t,g){
   }
   if(!staticFrames.length)return{ok:false,error:'No static frames found; Center Artwork cannot move a scrolling map.'};
   if(maxX<0)return{ok:false,error:'The static frames contain no visible or colored cells.'};
-  // Clamp shifts so no meaningful cell/color can leave the Screen.
+  var occupiedW=maxX-minX+1,occupiedH=maxY-minY+1;
+  var balancedLeft=Math.floor((w-occupiedW)/2);
+  var balancedTop=Math.floor((h-occupiedH)/2);
+  wantX=balancedLeft-minX;
+  wantY=balancedTop-minY;
+  // Never discard meaningful characters, per-cell foreground or background
+  // information at the Screen edges.
   var dx=Math.max(-minX,Math.min(w-1-maxX,wantX));
   var dy=Math.max(-minY,Math.min(h-1-maxY,wantY));
+  var margins={before:{left:minX,right:w-1-maxX,top:minY,bottom:h-1-maxY},
+    after:{left:minX+dx,right:w-1-maxX-dx,top:minY+dy,bottom:h-1-maxY-dy},
+    occupied:{width:occupiedW,height:occupiedH}};
   var api=window.RICO_TEST75_WINDOW_DIMENSION;
   var camera={};
   for(var si=0;si<scrollFrames.length;si++){
@@ -93,24 +101,23 @@ function planCenter389(t,g){
     var old=api&&api.getConfig?api.getConfig(g,n):fr.ricoWindowDimensionV1;
     var ww=Math.min(w,Math.max(1,Number(old&&old.width)||viewW));
     var hh=Math.min(h,Math.max(1,Number(old&&old.height)||viewH));
-    // Scrolling frames retain the entire original map. Their viewport
-    // is centered on the unshifted subject; a previously set camera is
-    // retained (for projects where TEST389 already set it).
-    var cx=Number(old&&old.x)||0,cy=Number(old&&old.y)||0;
-    if(!cx)cx=Math.round(r.x+(r.width-ww)/2);
-    if(!cy)cy=Math.round(r.y+(r.height-hh)/2);
-    cx=Math.max(0,Math.min(w-ww,cx));
-    cy=Math.max(0,Math.min(h-hh,cy));
+    // The large scrolling map stays untouched; begin at the same balanced
+    // viewport position as the previous static frames.
+    var cx=Math.floor((w-ww)/2),cy=Math.floor((h-hh)/2);
     camera[n]={version:1,x:cx,y:cy,width:ww,height:hh,clearOutside:false};
   }
   return{ok:true,reference:art.frame,dx:dx,dy:dy,staticFrames:staticFrames,
     scrollFrames:scrollFrames,camera:camera,snapshots:snapshots,blank:blank,
-    width:w,height:h,limited:dx!==wantX||dy!==wantY};
+    width:w,height:h,limited:dx!==wantX||dy!==wantY,margins:margins};
 }
 function centerWindow388(t,g){
   var plan=planCenter389(t,g);
   if(!plan.ok)return plan;
   var layer=t.layers.getSelectedLayerObject(),history=t.history,started=false;
+  if(!plan.dx&&!plan.dy){
+    // Geometry may still need a centered 40x25 viewport (the drawing itself
+    // may already be centered physically); process window setup below.
+  }
   var written=[];
   try{
     if(history&&history.startEntry&&history.endEntry){
@@ -194,23 +201,36 @@ function centerWindow388(t,g){
     if(g.invalidateAllCells)g.invalidateAllCells();
     if(g.redraw)g.redraw({allCells:true});
   }catch(err){console.warn('[RICO TEST389] Preview refresh',err);}
-  centerResult388={status:'ARTWORK MOVED',anchorFrame:plan.reference,
+  centerResult388={status:'SIDES BALANCED',anchorFrame:plan.reference,
     shiftX:plan.dx,shiftY:plan.dy,movedFrames:plan.staticFrames.length,
     scrollFrames:plan.scrollFrames.length,cellChanges:written.length,
-    limited:plan.limited};
-  console.info('[RICO TEST389] Moved artwork',centerResult388);
+    margins:plan.margins,limited:plan.limited};
+  console.info('[RICO TEST391] Balanced Screen expansion',centerResult388);
   return{ok:true,reference:plan.reference,dx:plan.dx,dy:plan.dy,
-    frames:plan.staticFrames.length,cellChanges:written.length};
+    frames:plan.staticFrames.length,cellChanges:written.length,
+    margins:plan.margins};
 }
 function requestCenterArtwork388(){
   var t=activeEditor&&activeEditor.textModeEditor,g=t&&t.graphic;
   if(!g)return;
   var d=normalize();
-  // Avoid silently discarding unconfirmed screen-resize values.
+  // If the user is ADDING/removing columns/rows now, split that change
+  // equally between opposing sides BEFORE calling native setGridDimensions.
+  // Example: Right +12 => Left +6, Right +6. It is visible immediately
+  // in the existing number fields and applied by the existing OK action.
   if(d.left||d.right||d.top||d.bottom){
+    var hsum=d.left+d.right,vsum=d.top+d.bottom;
+    $('#ricoDimLeft73').val(Math.floor(hsum/2));
+    $('#ricoDimRight73').val(hsum-Math.floor(hsum/2));
+    $('#ricoDimTop73').val(Math.floor(vsum/2));
+    $('#ricoDimBottom73').val(vsum-Math.floor(vsum/2));
+    centerArtworkRequested388=false;
+    drawPreview();
     $('#ricoDimCenterStatus388').text(
-      'Apply Screen Dimensions with OK first, then use Center Artwork.'
-    ).css('color','#e8ae68');
+      'Balanced expansion: Left '+Math.floor(hsum/2)+', Right '+
+      (hsum-Math.floor(hsum/2))+', Top '+Math.floor(vsum/2)+
+      ', Bottom '+(vsum-Math.floor(vsum/2))+'. Press OK to resize.'
+    ).css('color','#9cddaa');
     return;
   }
   var plan=planCenter389(t,g);
@@ -230,8 +250,8 @@ function requestCenterArtwork388(){
   }
   currentSize={width:g.getGridWidth(),height:g.getGridHeight()};
   $('#ricoDimCenterStatus388').text(
-    'Artwork centered: X '+(done.dx>=0?'+':'')+done.dx+
-    ', Y '+(done.dy>=0?'+':'')+done.dy+' cells.'
+    'Screen margins balanced: Left '+done.margins.after.left+
+    ', Right '+done.margins.after.right+'; '+done.dx+' columns moved.'
   ).css('color','#9cddaa');
   if(window.UI&&UI.closeDialog)UI.closeDialog();
   try{if(t.frames&&t.frames.updateFrameInfo)t.frames.updateFrameInfo();}catch(_){}
@@ -434,7 +454,7 @@ if(!Editor.prototype.__ricoDimensions79){
 }
 
 window.RICO_TEST388_CENTER_ARTWORK={
-  version:390,findReference:artTarget388,plan:planCenter389,center:centerWindow388,
+  version:391,findReference:artTarget388,plan:planCenter389,center:centerWindow388,
   request:requestCenterArtwork388,getState:function(){return centerResult388;}
 };
 window.RICO_TEST79_DIMENSIONS={
