@@ -212,7 +212,15 @@ function centerWindow388(t,g){
 }
 function requestCenterArtwork388(){
   var t=activeEditor&&activeEditor.textModeEditor,g=t&&t.graphic;
-  if(!g)return;
+  centerResult388={status:'BUTTON CLICKED',clicks:(centerResult388.clicks||0)+1};
+  if(!g){
+    centerResult388.status='ERROR: NO ACTIVE GRID';
+    $('#ricoDimCenterStatus388').text('No active Screen. Open a project and try again.')
+      .css('color','#e8ae68');
+    return;
+  }
+  $('#ricoDimCenterStatus388').text('Center Artwork: checking saved cells...')
+    .css('color','#aaa');
   var d=normalize();
   // If the user is ADDING/removing columns/rows now, split that change
   // equally between opposing sides BEFORE calling native setGridDimensions.
@@ -236,7 +244,8 @@ function requestCenterArtwork388(){
   var plan=planCenter389(t,g);
   if(!plan.ok){
     centerArtworkRequested388=false;
-    $('#ricoDimCenterStatus388').text(plan.error).css('color','#e8ae68');
+    centerResult388={status:'ERROR',error:plan.error};
+    $('#ricoDimCenterStatus388').text('Center Artwork: '+plan.error).css('color','#e8ae68');
     return;
   }
   // TEST390 applies at the moment of the click. TEST388/389 only queued
@@ -244,7 +253,9 @@ function requestCenterArtwork388(){
   centerArtworkRequested388=false;
   var done=centerWindow388(t,g);
   if(!done.ok){
-    $('#ricoDimCenterStatus388').text(done.error||'Could not center the artwork.')
+    centerResult388={status:'ERROR',error:done.error||'Could not center the artwork.'};
+    $('#ricoDimCenterStatus388').text('Center Artwork: '+
+      (done.error||'Could not center the artwork.'))
       .css('color','#e8ae68');
     return;
   }
@@ -392,15 +403,47 @@ function ensureDialog(){
   dialog.addButton(cancel);
   cancel.on('click',function(){UI.closeDialog();});
 
-  setTimeout(function(){
-    $('#ricoDimLeft73').on('input change',function(){drawPreview('left');});
-    $('#ricoDimRight73').on('input change',function(){drawPreview('right');});
-    $('#ricoDimTop73').on('input change',function(){drawPreview('top');});
-    $('#ricoDimBottom73').on('input change',function(){drawPreview('bottom');});
-    $('#ricoDimReset73').on('click',resetDeltas);
-    $('#ricoDimCenterArtwork388').on('click',requestCenterArtwork388);
-  },0);
+  // TEST392: HTMLPanel content is mounted only when UI.showDialog runs.
+  // Binding to #ricoDimCenterArtwork388 here (as TEST388-391 did) runs
+  // before that element exists, so click handlers were never installed.
+  // The permanent document-level listeners below handle future mounts.
 }
+// TEST392 — Delegated listeners survive the async UI.HTMLPanel DOM mount.
+// This is the core fix: previously all .on('click') calls occurred before
+// the native dialog was shown, binding ZERO elements.
+var test392Bound=false;
+function bindDialogEvents392(){
+  if(test392Bound)return;
+  test392Bound=true;
+  document.addEventListener('click',function(e){
+    var target=e.target&&e.target.closest&&e.target.closest(
+      '#ricoDimCenterArtwork388, #ricoDimReset73'
+    );
+    if(!target)return;
+    e.preventDefault();
+    e.stopPropagation();
+    if(target.id==='ricoDimCenterArtwork388'){
+      try{requestCenterArtwork388();}
+      catch(err){
+        var message=String(err&&err.message||err);
+        centerResult388={status:'ERROR',error:message};
+        $('#ricoDimCenterStatus388').text('Center Artwork: '+message)
+          .css('color','#e8ae68');
+        console.error('[RICO TEST392] Center Artwork click failed',err);
+      }
+    }else resetDeltas();
+  },true);
+  var fieldIds={ricoDimLeft73:'left',ricoDimRight73:'right',
+    ricoDimTop73:'top',ricoDimBottom73:'bottom'};
+  function inputChanged(e){
+    var id=e.target&&e.target.id;
+    if(!id||!Object.prototype.hasOwnProperty.call(fieldIds,id))return;
+    drawPreview(fieldIds[id]);
+  }
+  document.addEventListener('input',inputChanged,true);
+  document.addEventListener('change',inputChanged,true);
+}
+bindDialogEvents392();
 function openDialog(editor){
   activeEditor=editor;
   var t=editor&&editor.textModeEditor,g=t&&t.graphic;
@@ -454,8 +497,9 @@ if(!Editor.prototype.__ricoDimensions79){
 }
 
 window.RICO_TEST388_CENTER_ARTWORK={
-  version:391,findReference:artTarget388,plan:planCenter389,center:centerWindow388,
-  request:requestCenterArtwork388,getState:function(){return centerResult388;}
+  version:392,findReference:artTarget388,plan:planCenter389,center:centerWindow388,
+  request:requestCenterArtwork388,bindEvents:bindDialogEvents392,
+  getState:function(){return centerResult388;}
 };
 window.RICO_TEST79_DIMENSIONS={
   fourSideResize:true,
