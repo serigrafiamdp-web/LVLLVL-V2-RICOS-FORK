@@ -3,6 +3,92 @@
 if(typeof Editor==='undefined'||typeof Graphic==='undefined'){console.error('[RICO TEST79] Dimensions dependencies missing');return;}
 
 var dialog=null,activeEditor=null,currentSize={width:40,height:25};
+// TEST388: Center the *visible artwork*, not the mathematical Screen midpoint.
+// The same C64 Window origin is applied to every frame; tiles/colors remain in
+// place and Scroll Areas are extended only when necessary to contain it.
+var centerArtworkRequested388=false;
+var centerResult388={status:'IDLE',anchorFrame:-1,windowX:null,windowY:null};
+function artTarget388(t,g){
+  var scan=window.RICO_TEST177_ART_FIT;
+  if(!scan||typeof scan.scan!=='function')return{ok:false,error:'Auto Fit to Art is unavailable.'};
+  var count=g.frames&&g.frames.length||0,chosen=null,fallback=null;
+  // The early static drawing establishes the original subject position;
+  // the final scrolling scene can legitimately occupy the entire Screen.
+  for(var i=0;i<count;i++){
+    var f=g.frames[i]||{},result=scan.scan(t,i,'scroll');
+    if(!result||!result.ok||!result.rect)continue;
+    var r=result.rect;
+    var item={frame:i,rect:r,count:result.count||0};
+    if(!fallback)fallback=item;
+    if(!(f.ricoMapScrollV1&&f.ricoMapScrollV1.type) && r.width<=40&&r.height<=25){chosen=item;break;}
+  }
+  chosen=chosen||fallback;
+  if(!chosen)return{ok:false,error:'No visible artwork was found.'};
+  return{ok:true,frame:chosen.frame,rect:chosen.rect};
+}
+function centerWindow388(t,g){
+  var art=artTarget388(t,g);if(!art.ok)return art;
+  var width=Math.max(1,g.getGridWidth()|0),height=Math.max(1,g.getGridHeight()|0);
+  var ref=art.rect,api=window.RICO_TEST75_WINDOW_DIMENSION;
+  var count=g.frames&&g.frames.length||0;
+  var anchorWidth=Math.min(40,width),anchorHeight=Math.min(25,height);
+  // Round toward the nearest whole C64 character cell.
+  var desiredX=Math.max(0,Math.min(width-anchorWidth,
+    Math.round(ref.x+(ref.width-anchorWidth)/2)));
+  var desiredY=Math.max(0,Math.min(height-anchorHeight,
+    Math.round(ref.y+(ref.height-anchorHeight)/2)));
+  var updated=0;
+  for(var i=0;i<count;i++){
+    var fr=g.frames[i];
+    var previous=api&&api.getConfig?api.getConfig(g,i):fr.ricoWindowDimensionV1;
+    var w=Math.max(1,Math.min(width,Number(previous&&previous.width)||anchorWidth));
+    var h=Math.max(1,Math.min(height,Number(previous&&previous.height)||anchorHeight));
+    var wx=Math.max(0,Math.min(width-w,Math.round(ref.x+(ref.width-w)/2)));
+    var wy=Math.max(0,Math.min(height-h,Math.round(ref.y+(ref.height-h)/2)));
+    var view={version:1,x:wx,y:wy,width:w,height:h,clearOutside:false};
+    var originalArea=api&&api.getScrollArea?api.getScrollArea(g,i):fr.ricoScrollAreaV1;
+    var area=originalArea?{version:1,x:originalArea.x,y:originalArea.y,width:originalArea.width,height:originalArea.height,clearOutside:false}:
+      {version:1,x:0,y:0,width:width,height:height,clearOutside:false};
+    if(wx<area.x||wy<area.y||wx+w>area.x+area.width||wy+h>area.y+area.height){
+      if(fr.ricoMapScrollV1&&fr.ricoMapScrollV1.type){
+        // Preserve all previously included scroll-source cells.
+        var x0=Math.min(wx,area.x),y0=Math.min(wy,area.y);
+        var x1=Math.max(wx+w,area.x+area.width),y1=Math.max(wy+h,area.y+area.height);
+        area={version:1,x:x0,y:y0,width:Math.min(width,x1)-x0,
+          height:Math.min(height,y1)-y0,clearOutside:false};
+      }else{
+        area={version:1,x:wx,y:wy,width:w,height:h,clearOutside:false};
+      }
+    }
+    fr.ricoWindowDimensionV1=view;
+    fr.ricoScrollAreaV1=area;
+    updated++;
+  }
+  try{
+    if(g.invalidateAllCells)g.invalidateAllCells();
+    if(g.redraw)g.redraw({allCells:true});
+  }catch(err){console.warn('[RICO TEST388] Preview refresh',err);}
+  centerResult388={status:'CENTERED',anchorFrame:art.frame,windowX:desiredX,
+     windowY:desiredY,frames:updated};
+  console.info('[RICO TEST388] Center Artwork: reference frame '+(art.frame+1)+
+    ', Window X='+desiredX+', Y='+desiredY+', frames='+updated);
+  return{ok:true,anchorFrame:art.frame,x:desiredX,y:desiredY,frames:updated};
+}
+function requestCenterArtwork388(){
+  var t=activeEditor&&activeEditor.textModeEditor,g=t&&t.graphic;
+  if(!g)return;
+  var art=artTarget388(t,g);
+  if(!art.ok){
+    centerArtworkRequested388=false;
+    $('#ricoDimCenterStatus388').text(art.error).css('color','#e8ae68');
+    return;
+  }
+  centerArtworkRequested388=true;
+  centerResult388={status:'PENDING',anchorFrame:art.frame,windowX:null,windowY:null};
+  $('#ricoDimCenterStatus388').text('Center Artwork: use Frame '+(art.frame+1)+
+    ' as reference. Apply to all frames after OK; no pixels or colors are moved.').css('color','#aaa');
+}
+
 
 function clampInt(v,d){
   v=parseInt(v,10);
@@ -78,12 +164,23 @@ function applyResize(){
   var d=drawPreview();
   if(d.width<1||d.height<1)return;
 
-  g.setGridDimensions({
-    width:d.width,
-    height:d.height,
-    offsetX:d.left,
-    offsetY:d.top
-  });
+  // A center-only action must not rebuild the existing Screen/cell storage.
+  if(d.left||d.right||d.top||d.bottom){
+    g.setGridDimensions({
+      width:d.width,
+      height:d.height,
+      offsetX:d.left,
+      offsetY:d.top
+    });
+  }
+  if(centerArtworkRequested388){
+    var centered=centerWindow388(t,g);
+    if(!centered.ok){
+      console.warn('[RICO TEST388] Could not center artwork:',centered.error);
+      centerResult388={status:'ERROR',error:centered.error};
+    }
+    centerArtworkRequested388=false;
+  }
 
   try{
     if(t.frames&&t.frames.updateFrameInfo)t.frames.updateFrameInfo();
@@ -91,11 +188,13 @@ function applyResize(){
 }
 function resetDeltas(){
   $('#ricoDimLeft73,#ricoDimRight73,#ricoDimTop73,#ricoDimBottom73').val(0);
+  centerArtworkRequested388=false;
+  $('#ricoDimCenterStatus388').text('');
   drawPreview();
 }
 function ensureDialog(){
   if(dialog)return;
-  dialog=UI.create('UI.Dialog',{id:'ricoDimensionsDialog73',title:"Rico's Screen Dimension",width:510,height:520});
+  dialog=UI.create('UI.Dialog',{id:'ricoDimensionsDialog73',title:"Rico's Screen Dimensions",width:510,height:520});
   var html='';
   html+='<div style="padding:16px 18px">';
   html+='<div id="ricoDimInfo73" style="text-align:center;color:#aaa;font-size:11px;margin-bottom:10px"></div>';
@@ -110,7 +209,8 @@ function ensureDialog(){
   html+='<div style="text-align:center;margin-top:8px"><label style="display:inline-block;width:70px">Bottom:</label><input id="ricoDimBottom73" type="number" value="0" step="1" style="width:78px"></div>';
 
   html+='<div id="ricoDimComputed73" style="margin-top:14px;text-align:center;font-weight:bold"></div>';
-  html+='<div style="text-align:center;margin-top:12px"><div class="ui-button" id="ricoDimReset73">Reset changes</div></div>';
+  html+='<div style="text-align:center;margin-top:12px;display:flex;justify-content:center;gap:9px"><div class="ui-button" id="ricoDimReset73">Reset changes</div><div class="ui-button" id="ricoDimCenterArtwork388" title="Center visible artwork inside the C64 Window">Center Artwork</div></div>';
+  html+='<div id="ricoDimCenterStatus388" style="text-align:center;color:#aaa;font-size:11px;margin-top:6px"></div>';
   html+='<div style="margin-top:16px;color:#aaa;font-size:11px">This changes the real Screen dimensions for every frame. Adding/removing on Left or Top shifts existing content so the chosen edge is modified physically.</div>';
   html+='</div>';
 
@@ -130,6 +230,7 @@ function ensureDialog(){
     $('#ricoDimTop73').on('input change',function(){drawPreview('top');});
     $('#ricoDimBottom73').on('input change',function(){drawPreview('bottom');});
     $('#ricoDimReset73').on('click',resetDeltas);
+    $('#ricoDimCenterArtwork388').on('click',requestCenterArtwork388);
   },0);
 }
 function openDialog(editor){
@@ -166,8 +267,8 @@ if(!Editor.prototype.__ricoDimensions79){
         if(!screenMenu)return;
         var item=screenMenu.getItem('file-dimensions');
         if(item&&item.setLabel){
-          item.label="Rico's Screen Dimension";
-          item.setLabel("Rico's Screen Dimension");
+          item.label="Rico's Screen Dimensions";
+          item.setLabel("Rico's Screen Dimensions");
         }
       }catch(e){console.error('[RICO TEST79] menu rename failed',e);}
     });
@@ -184,6 +285,10 @@ if(!Editor.prototype.__ricoDimensions79){
   };
 }
 
+window.RICO_TEST388_CENTER_ARTWORK={
+  version:388,findReference:artTarget388,center: centerWindow388,
+  request:requestCenterArtwork388,getState:function(){return centerResult388;}
+};
 window.RICO_TEST79_DIMENSIONS={
   fourSideResize:true,
   signedEdges:true,
@@ -191,6 +296,6 @@ window.RICO_TEST79_DIMENSIONS={
   leftTopShiftContent:true,
   nativeSpriteFallback:true
 };
-console.log("[RICO TEST79] Rico's Screen Dimension: four-side signed Screen resize loaded");
+console.log("[RICO TEST79] Rico's Screen Dimensions: four-side signed Screen resize loaded");
 })();
 window.RICO_TEST73_DIMENSIONS=window.RICO_TEST79_DIMENSIONS;
