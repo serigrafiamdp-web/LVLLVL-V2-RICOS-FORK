@@ -119,163 +119,172 @@ function planCenter389(t,g){
  * keep full scrolling frames and all 52 source columns untouched, mark the
  * project modified, invalidate layer canvases and force a native redraw.
  */
+/* TEST394 — Center existing Screen by rebalancing its added margins.
+ * The original TEST388-393 camera-only and setCell approaches failed to
+ * visibly reposition the original Screen in the native static editor.
+ * Use LVLLVL Graphic.setGridDimensions({same width,height,offsetX,offsetY}),
+ * which physically rebases all grid layer content and triggers the native
+ * canvas redraw. Preserve every scrolling frame's WHOLE source map, since
+ * a width-preserving translation would otherwise crop its edge cells.
+ * Then update the ORIGINAL Rico's Window Dimensions settings to 6/6 for
+ * a 52-wide Screen with a 40-wide viewport. No separate UI/style.
+ */
 function centerWindow388(t,g){
   var plan=planCenter389(t,g);
   if(!plan.ok)return plan;
-  var layer=t&&t.layers&&t.layers.getSelectedLayerObject&&t.layers.getSelectedLayerObject();
-  if(!layer||!layer.frames)return{ok:false,error:'The active Grid layer is unavailable.'};
-  var allStatic=plan.staticFrames,changes=[],newData={},oldData={};
-  var blankId=Number.isInteger(layer.blankTileId)?layer.blankTileId:plan.blank.t;
-  var blankColor=0;
-  try{
-    var first=layer.frames[allStatic[0]].data[0][0];
-    if(first&&Number.isInteger(first.fc))blankColor=first.fc;
-  }catch(_){}
-  function makeBlank(){
-    return{t:blankId,fc:blankColor,bc:-1,rz:0,fh:0,fv:0};
-  }
-  function value(c,key,def){return typeof c[key]==='undefined'?def:c[key];}
-  function record(x,y,frame,oldCell,newCell){
-    return{x:x,y:y,frame:frame,layerRef:layer.layerRef,
-      oldCharacter:oldCell.t,newCharacter:newCell.t,
-      oldColor:oldCell.fc,newColor:newCell.fc,
-      oldBgColor:oldCell.bc,newBgColor:newCell.bc,
-      oldRz:value(oldCell,'rz',0),newRz:value(newCell,'rz',0),
-      oldFh:value(oldCell,'fh',0),newFh:value(newCell,'fh',0),
-      oldFv:value(oldCell,'fv',0),newFv:value(newCell,'fv',0),
-      oldRx:value(oldCell,'rx',0),newRx:value(newCell,'rx',0),
-      oldRy:value(oldCell,'ry',0),newRy:value(newCell,'ry',0),
-      oldB:value(oldCell,'b',false),newB:value(newCell,'b',false)};
-  }
-  try{
-    // Prepare complete new data BEFORE modifying any live frames.
-    for(var j=0;j<allStatic.length;j++){
-      var n=allStatic[j],frame=layer.frames[n],original=frame&&frame.data;
-      if(!Array.isArray(original)||original.length!==plan.height||
-        !original[0]||original[0].length!==plan.width)
-        return{ok:false,error:'Frame '+(n+1)+' has an unsupported cell grid.'};
-      oldData[n]=original;
-      var shifted=[];
-      for(var y=0;y<plan.height;y++){
-        var row=[];
-        for(var x=0;x<plan.width;x++){
-          var px=x-plan.dx,py=y-plan.dy;
-          var cell=(px>=0&&py>=0&&px<plan.width&&py<plan.height)?
-            original[py][px]:null;
-          var next=cell?Object.assign({},cell):makeBlank();
-          row.push(next);
-          var prev=original[y][x];
-          if(prev&&(prev.t!==next.t||prev.fc!==next.fc||
-              prev.bc!==next.bc||prev.rz!==next.rz||
-              prev.fh!==next.fh||prev.fv!==next.fv||
-              prev.b!==next.b||prev.rx!==next.rx||prev.ry!==next.ry))
-            changes.push(record(x,y,n,prev,next));
-        }
-        shifted.push(row);
-      }
-      newData[n]=shifted;
-    }
-  }catch(err){
-    return{ok:false,error:'Cannot prepare the artwork: '+(err&&err.message||err)};
-  }
-  var history=t.history,historyStarted=false;
-  try{
-    if(changes.length&&history&&history.startEntry&&history.endEntry){
-      history.startEntry('Center Artwork (Rico Screen Dimensions)');
-      historyStarted=true;
-      // The planned move writes each destination once: append native
-      // setCell undo records in O(n), rather than O(n^2) addAction dedupe.
-      if(Array.isArray(history.changes)){
-        for(var ci=0;ci<changes.length;ci++)
-          history.changes.push({name:'setCell',params:changes[ci]});
-      }else if(typeof history.addAction==='function'){
-        for(var ai=0;ai<changes.length;ai++)
-          history.addAction('setCell',changes[ai]);
-      }
-    }
-    for(var k=0;k<allStatic.length;k++){
-      var frameNo=allStatic[k];
-      layer.frames[frameNo].data=newData[frameNo];
-    }
-    // Verify live backing storage: the exporter and editor read this exact
-    // array. Comparing a nonblank source cell also catches silent no-ops.
-    var probeFound=false;
-    for(var z=0;z<allStatic.length&&!probeFound;z++){
-      var idx=allStatic[z],old=oldData[idx];
-      for(var yy=0;yy<plan.height&&!probeFound;yy++)for(var xx=0;xx<plan.width;xx++){
-        if(!old[yy][xx]||old[yy][xx].t===blankId)continue;
-        var tx=xx+plan.dx,ty=yy+plan.dy;
-        if(tx<0||ty<0||tx>=plan.width||ty>=plan.height)continue;
-        var actual=layer.getCell({x:tx,y:ty,frame:idx});
-        if(!actual||actual.t!==old[yy][xx].t||actual.fc!==old[yy][xx].fc||
-          actual.bc!==old[yy][xx].bc)
-          throw Error('The grid did not accept the shifted cells.');
-        probeFound=true;break;
-      }
-    }
-    if(!probeFound&&!changes.length){
-      // Already balanced: the C64 viewport can still be repositioned.
-    }else if(!probeFound)throw Error('No source cells could be verified.');
-  }catch(err){
-    for(var bk=0;bk<allStatic.length;bk++){
-      var id=allStatic[bk];
-      if(oldData[id]&&layer.frames[id])layer.frames[id].data=oldData[id];
-    }
-    if(historyStarted&&history.changes)history.changes.length=0;
-    if(historyStarted)try{history.endEntry();}catch(_){}
-    return{ok:false,error:'Could not update live frames: '+(err&&err.message||err)};
-  }
-  if(historyStarted)try{history.endEntry();}catch(err){console.warn('[TEST393] History save',err);}
+  var w=plan.width,h=plan.height,dx=plan.dx,dy=plan.dy;
+  var viewW=Math.min(40,w),viewH=Math.min(25,h);
+  var x0=Math.floor((w-viewW)/2),y0=Math.floor((h-viewH)/2);
   var api=window.RICO_TEST75_WINDOW_DIMENSION;
-  for(var fi=0;fi<g.frames.length;fi++){
-    var fr=g.frames[fi],scroll=plan.scrollFrames.indexOf(fi)>=0;
-    var oldW=api&&api.getConfig?api.getConfig(g,fi):fr.ricoWindowDimensionV1;
-    var vw=Math.max(1,Math.min(plan.width,Number(oldW&&oldW.width)||40));
-    var vh=Math.max(1,Math.min(plan.height,Number(oldW&&oldW.height)||25));
-    // C64 export uses a centered 40x25 viewport; the editor's static
-    // Screen is balanced physically by the direct data move above.
-    var win=scroll?plan.camera[fi]:{
-      version:1,x:Math.floor((plan.width-vw)/2),
-      y:Math.floor((plan.height-vh)/2),width:vw,height:vh,clearOutside:false
-    };
-    fr.ricoWindowDimensionV1=win;
-    if(scroll){
-      var oldArea=api&&api.getScrollArea?api.getScrollArea(g,fi):fr.ricoScrollAreaV1;
-      var ar=oldArea||{x:0,y:0,width:plan.width,height:plan.height};
-      var ax=Math.min(ar.x,win.x),ay=Math.min(ar.y,win.y);
-      var rx=Math.max(ar.x+ar.width,win.x+win.width);
-      var ry=Math.max(ar.y+ar.height,win.y+win.height);
-      fr.ricoScrollAreaV1={version:1,x:ax,y:ay,
-        width:Math.min(plan.width,rx)-ax,height:Math.min(plan.height,ry)-ay,
-        clearOutside:false};
+  var references=[];
+  try{
+    var records=t.layers&&t.layers.getLayers?t.layers.getLayers():null;
+    if(records&&records.length){
+      for(var li=0;li<records.length;li++){
+        var record=records[li];
+        if(record.type!=='grid')continue;
+        var layer=t.layers.getLayerObject(record.layerId);
+        if(!layer||!layer.frames)continue;
+        references.push(layer);
+      }
     }else{
-      fr.ricoScrollAreaV1={version:1,x:win.x,y:win.y,
-        width:win.width,height:win.height,clearOutside:false};
+      var selected=t.layers&&t.layers.getSelectedLayerObject&&t.layers.getSelectedLayerObject();
+      if(selected&&selected.frames)references.push(selected);
     }
+  }catch(err){return{ok:false,error:'Cannot locate the artwork layers: '+(err&&err.message||err)};}
+  if(!references.length)return{ok:false,error:'No Grid layer is available.'};
+  var previousRects=[],savedScroll=[],snapshots=[];
+  try{
+    for(var f=0;f<g.frames.length;f++){
+      var fr=g.frames[f],win=api&&api.getConfig?api.getConfig(g,f):fr.ricoWindowDimensionV1,
+          area=api&&api.getScrollArea?api.getScrollArea(g,f):fr.ricoScrollAreaV1;
+      previousRects[f]={window:win&&Object.assign({},win),area:area&&Object.assign({},area)};
+    }
+    // Preflight the FULL live map, including colors and secondary Grid layers.
+    // An out-of-bounds move is rejected rather than dropping a character.
+    for(var lj=0;lj<references.length;lj++){
+      var layer=references[lj],blankId=Number.isInteger(layer.blankTileId)?layer.blankTileId:0;
+      var backup={layer:layer,frames:[]};snapshots.push(backup);
+      for(var fi=0;fi<g.frames.length;fi++){
+        var record=layer.frames[fi];
+        if(!record||!Array.isArray(record.data)||record.data.length!==h)
+          return{ok:false,error:'Frame '+(fi+1)+' is not loaded as a complete Grid.'};
+        var data=record.data;
+        backup.frames[fi]=data;
+        if(plan.scrollFrames.indexOf(fi)>=0){
+          savedScroll.push({layer:layer,frame:fi,data:data});
+          continue;
+        }
+        if(!dx&&!dy)continue;
+        for(var yy=0;yy<h;yy++){
+          var row=data[yy];
+          if(!Array.isArray(row)||row.length!==w)
+            return{ok:false,error:'Frame '+(fi+1)+' has incomplete rows.'};
+          for(var xx=0;xx<w;xx++){
+            var cell=row[xx];if(!cell)continue;
+            var significant=Number(cell.t)!==blankId||
+              (Number.isInteger(cell.bc)&&cell.bc!==-1)||
+              (Number.isInteger(cell.fc)&&cell.fc!==0&&cell.t!==blankId);
+            if(significant&&(xx+dx<0||xx+dx>=w||yy+dy<0||yy+dy>=h))
+              return{ok:false,error:'Frame '+(fi+1)+' would lose edge cells; centering stopped.'};
+          }
+        }
+      }
+    }
+  }catch(err){return{ok:false,error:'Cannot inspect all frames: '+(err&&err.message||err)};}
+  var moved=false;
+  try{
+    if(dx||dy){
+      if(typeof g.setGridDimensions!=='function')
+        return{ok:false,error:'Native Screen resizing is not available.'};
+      g.setGridDimensions({width:w,height:h,offsetX:dx,offsetY:dy});
+      moved=true;
+      // The native Screen-resize creates new grids for ALL frames. Restore
+      // the original full scrolling maps (with all 52 source columns).
+      for(var si=0;si<savedScroll.length;si++){
+        var rec=savedScroll[si];
+        if(!rec.layer.frames[rec.frame])throw Error('Scroll frame was lost by native resize.');
+        rec.layer.frames[rec.frame].data=rec.data;
+      }
+    }
+    for(var n=0;n<g.frames.length;n++){
+      var fr=g.frames[n];
+      fr.ricoWindowDimensionV1={
+        version:1,x:x0,y:y0,width:viewW,height:viewH,clearOutside:false
+      };
+      // Use the original Rico's Window Dimensions fields on every frame.
+      // Static frames have no scroll source outside the viewport.
+      if(plan.scrollFrames.indexOf(n)<0){
+        fr.ricoScrollAreaV1={
+          version:1,x:x0,y:y0,width:viewW,height:viewH,clearOutside:false
+        };
+      }else{
+        var original=previousRects[n].area||{
+          x:0,y:0,width:w,height:h
+        };
+        var ax=Math.min(original.x,x0),ay=Math.min(original.y,y0);
+        var rx=Math.max(original.x+original.width,x0+viewW);
+        var ry=Math.max(original.y+original.height,y0+viewH);
+        fr.ricoScrollAreaV1={version:1,x:ax,y:ay,
+          width:Math.min(w,rx)-ax,height:Math.min(h,ry)-ay,
+          clearOutside:false};
+      }
+    }
+    // Verify actual native layer backing data; any post-resize cached Grid
+    // references or failed transfer should reject the operation.
+    for(var vs=0;vs<references.length;vs++){
+      var layer=references[vs],original=snapshots[vs].frames;
+      for(var vi=0;vi<g.frames.length;vi++){
+        if(plan.scrollFrames.indexOf(vi)>=0){
+          if(layer.frames[vi].data!==original[vi])
+            throw Error('The scroll-source map was not preserved.');
+          continue;
+        }
+        if(!moved)continue;
+        var old=original[vi],now=layer.frames[vi].data;
+        // Compare several source cells, including the corners, to ensure
+        // the same actual native resize is visible to the renderer.
+        for(var vy=0;vy<h;vy+=Math.max(1,Math.floor((h-1)/3))){
+          for(var vx=0;vx<w;vx+=Math.max(1,Math.floor((w-1)/4))){
+            var tx=vx+dx,ty=vy+dy;
+            if(tx<0||tx>=w||ty<0||ty>=h)continue;
+            var a=old[vy][vx],b=now[ty][tx];
+            if(!a||!b||a.t!==b.t||a.fc!==b.fc||a.bc!==b.bc)
+              throw Error('Native resize verification failed on Frame '+(vi+1)+'.');
+          }
+        }
+      }
+    }
+  }catch(err){
+    // Restore source data and frame geometry when the native operation fails.
+    for(var bi=0;bi<snapshots.length;bi++){
+      var snap=snapshots[bi];
+      for(var bfi=0;bfi<snap.frames.length;bfi++)
+        if(snap.layer.frames[bfi])snap.layer.frames[bfi].data=snap.frames[bfi];
+    }
+    for(var pi=0;pi<previousRects.length;pi++){
+      var before=previousRects[pi];if(!g.frames[pi])continue;
+      if(before.window)g.frames[pi].ricoWindowDimensionV1=before.window;
+      if(before.area)g.frames[pi].ricoScrollAreaV1=before.area;
+    }
+    try{g.invalidateAllCells();g.redraw({allCells:true});}catch(_){}
+    return{ok:false,error:'Could not rebalance the Screen: '+(err&&err.message||err)};
   }
-  function redraw393(){
-    try{
-      if(typeof layer.invalidateAllCells==='function')layer.invalidateAllCells();
-      if(typeof g.invalidateAllCells==='function')g.invalidateAllCells();
-      if(typeof g.redraw==='function')g.redraw({allCells:true});
-      else if(t.gridView2d&&t.gridView2d.draw)t.gridView2d.draw({allCells:true});
-    }catch(err){console.warn('[TEST393] redraw',err);}
-  }
-  try{if(typeof t.modified==='function')t.modified();}catch(err){}
-  redraw393();
-  // A second redraw AFTER closing the native UI.Dialog ensures the editor
-  // canvas uses the freshly replaced live document frames.
-  if(typeof requestAnimationFrame==='function'){
-    requestAnimationFrame(function(){redraw393();});
-  }
-  centerResult388={status:changes.length?'ARTWORK SHIFTED':'ALREADY BALANCED',
-    anchorFrame:plan.reference,shiftX:plan.dx,shiftY:plan.dy,
-    movedFrames:allStatic.length,scrollFrames:plan.scrollFrames.length,
-    cellChanges:changes.length,margins:plan.margins,storage:'layer.frames[].data',
-    limited:plan.limited};
-  console.info('[RICO TEST393] Native artwork data centered',centerResult388);
-  return{ok:true,reference:plan.reference,dx:plan.dx,dy:plan.dy,
-    frames:allStatic.length,cellChanges:changes.length,margins:plan.margins};
+  try{
+    if(typeof t.modified==='function')t.modified();
+    if(typeof g.invalidateAllCells==='function')g.invalidateAllCells();
+    if(typeof g.redraw==='function')g.redraw({allCells:true});
+    if(t.frames&&t.frames.updateFrameInfo)t.frames.updateFrameInfo();
+  }catch(err){console.warn('[RICO TEST394] refresh',err);}
+  centerResult388={status:moved?'SCREEN BALANCED':'WINDOW CENTERED',
+    shiftX:dx,shiftY:dy,windowLeft:x0,windowRight:w-x0-viewW,
+    movedFrames:plan.staticFrames.length,
+    scrollPreserved:plan.scrollFrames.length,
+    nativeResize:moved,margins:plan.margins};
+  console.info('[RICO TEST394] Native Screen rebalanced + Window Dimensions aligned',centerResult388);
+  return{ok:true,reference:plan.reference,dx:dx,dy:dy,frames:plan.staticFrames.length,
+    scrollFrames:plan.scrollFrames.length,windowLeft:x0,
+    windowRight:w-x0-viewW,margins:plan.margins,nativeResize:moved};
 }
 function requestCenterArtwork388(){
   var t=activeEditor&&activeEditor.textModeEditor,g=t&&t.graphic;
@@ -328,8 +337,9 @@ function requestCenterArtwork388(){
   }
   currentSize={width:g.getGridWidth(),height:g.getGridHeight()};
   $('#ricoDimCenterStatus388').text(
-    'Screen margins balanced: Left '+done.margins.after.left+
-    ', Right '+done.margins.after.right+'; '+done.dx+' columns moved.'
+    'Window Dimensions: Left '+done.windowLeft+', Right '+done.windowRight+
+    ' · Screen shift X '+(done.dx>=0?'+':'')+done.dx+
+    ' · Scroll map preserved.'
   ).css('color','#9cddaa');
   // When the current frame is the full scrolling map, its cells must remain
   // unshifted to avoid cropping. Show the first corrected static frame so
@@ -572,7 +582,7 @@ if(!Editor.prototype.__ricoDimensions79){
 }
 
 window.RICO_TEST388_CENTER_ARTWORK={
-  version:393,findReference:artTarget388,plan:planCenter389,center:centerWindow388,
+  version:394,findReference:artTarget388,plan:planCenter389,center:centerWindow388,
   request:requestCenterArtwork388,bindEvents:bindDialogEvents392,
   getState:function(){return centerResult388;}
 };
