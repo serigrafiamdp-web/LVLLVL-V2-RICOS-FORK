@@ -209,22 +209,28 @@ function centerWindow388(t,g){
     }
     for(var n=0;n<g.frames.length;n++){
       var fr=g.frames[n];
+      // Keep each frame's chosen C64 geometry (38x24, 40x24, 40x25).
+      // Only rebalance its margins; do not force all projects to 40x25.
+      var origW=previousRects[n]&&previousRects[n].window||{};
+      var fw=Math.max(1,Math.min(40,w,Number(origW.width)||viewW));
+      var fh=Math.max(1,Math.min(25,h,Number(origW.height)||viewH));
+      var fx=Math.floor((w-fw)/2),fy=Math.floor((h-fh)/2);
       fr.ricoWindowDimensionV1={
-        version:1,x:x0,y:y0,width:viewW,height:viewH,clearOutside:false
+        version:1,x:fx,y:fy,width:fw,height:fh,clearOutside:false
       };
       // Use the original Rico's Window Dimensions fields on every frame.
       // Static frames have no scroll source outside the viewport.
       if(plan.scrollFrames.indexOf(n)<0){
         fr.ricoScrollAreaV1={
-          version:1,x:x0,y:y0,width:viewW,height:viewH,clearOutside:false
+          version:1,x:fx,y:fy,width:fw,height:fh,clearOutside:false
         };
       }else{
         var original=previousRects[n].area||{
           x:0,y:0,width:w,height:h
         };
-        var ax=Math.min(original.x,x0),ay=Math.min(original.y,y0);
-        var rx=Math.max(original.x+original.width,x0+viewW);
-        var ry=Math.max(original.y+original.height,y0+viewH);
+        var ax=Math.min(original.x,fx),ay=Math.min(original.y,fy);
+        var rx=Math.max(original.x+original.width,fx+fw);
+        var ry=Math.max(original.y+original.height,fy+fh);
         fr.ricoScrollAreaV1={version:1,x:ax,y:ay,
           width:Math.min(w,rx)-ax,height:Math.min(h,ry)-ay,
           clearOutside:false};
@@ -286,6 +292,42 @@ function centerWindow388(t,g){
     scrollFrames:plan.scrollFrames.length,windowLeft:x0,
     windowRight:w-x0-viewW,margins:plan.margins,nativeResize:moved};
 }
+// TEST395 — The native grid canvas keeps a separate pan/camera position.
+ // Saving Window X=6 while the canvas is panned will NOT visibly center the
+ // artwork. Align the actual live viewport to the Window after saving it.
+ // Never alter zoom, pixels, charset, scroll motion or existing UI.
+function centerEditorViewport395(t,g){
+  var cv=t&&t.gridView2d;
+  if(!cv||typeof cv.setCameraPosition!=='function')
+    return{ok:false,error:'The native workspace camera is not ready.'};
+  var current=g.getCurrentFrame?g.getCurrentFrame():0;
+  var frame=g.frames[current];
+  if(!frame||!frame.ricoWindowDimensionV1)
+    return{ok:false,error:'The frame has no Window Dimensions.'};
+  var view=frame.ricoWindowDimensionV1;
+  var gw=g.getGridWidth(),gh=g.getGridHeight();
+  var fullWidth=g.getGraphicWidth?g.getGraphicWidth():gw*8;
+  var fullHeight=g.getGraphicHeight?g.getGraphicHeight():gh*8;
+  var px=fullWidth/gw,py=fullHeight/gh;
+  // GridView2d's camera is measured in unscaled pixels relative to
+  // the center of the whole Screen, with inverted Y.
+  var desiredX=((view.x+view.width/2)-gw/2)*px;
+  var desiredY=(gh/2-(view.y+view.height/2))*py;
+  var old=cv.getCameraPosition?cv.getCameraPosition():cv.camera&&cv.camera.position||{x:0,y:0};
+  var before={x:Number(old.x)||0,y:Number(old.y)||0};
+  cv.setCameraPosition(desiredX,desiredY);
+  var after=cv.getCameraPosition?cv.getCameraPosition():cv.camera&&cv.camera.position||{x:desiredX,y:desiredY};
+  var verified=!!after&&Math.abs(Number(after.x)-desiredX)<0.01&&
+    Math.abs(Number(after.y)-desiredY)<0.01;
+  if(!verified)return{ok:false,error:'Workspace camera did not accept the centered position.'};
+  try{
+    if(typeof g.invalidateAllCells==='function')g.invalidateAllCells();
+    if(typeof g.redraw==='function')g.redraw({allCells:true});
+    if(typeof cv.draw==='function')cv.draw({allCells:true});
+  }catch(err){console.warn('[RICO TEST395] Main workspace redraw',err);}
+  return{ok:true,from:before,to:{x:desiredX,y:desiredY},frame:current,
+    window:view,moved:Math.abs(before.x-desiredX)>0.01||Math.abs(before.y-desiredY)>0.01};
+}
 function requestCenterArtwork388(){
   var t=activeEditor&&activeEditor.textModeEditor,g=t&&t.graphic;
   centerResult388={status:'BUTTON CLICKED',clicks:(centerResult388.clicks||0)+1};
@@ -336,30 +378,33 @@ function requestCenterArtwork388(){
     return;
   }
   currentSize={width:g.getGridWidth(),height:g.getGridHeight()};
-  $('#ricoDimCenterStatus388').text(
-    'Window Dimensions: Left '+done.windowLeft+', Right '+done.windowRight+
-    ' · Screen shift X '+(done.dx>=0?'+':'')+done.dx+
-    ' · Scroll map preserved.'
-  ).css('color','#9cddaa');
-  // When the current frame is the full scrolling map, its cells must remain
-  // unshifted to avoid cropping. Show the first corrected static frame so
-  // the user can immediately SEE the alignment in the actual work area.
+  // If the user is currently on the full scrolling frame, inspect the
+  // first static frame, because the scrolling source must remain complete.
   try{
-    var cur=g.getCurrentFrame?g.getCurrentFrame():-1;
-    if(plan.scrollFrames.indexOf(cur)>=0&&t.frames&&t.frames.gotoFrame)
+    var selected=g.getCurrentFrame?g.getCurrentFrame():-1;
+    if(plan.scrollFrames.indexOf(selected)>=0&&t.frames&&t.frames.gotoFrame)
       t.frames.gotoFrame(plan.reference);
-  }catch(err){console.warn('[TEST393] frame navigation',err);}
-  if(done.dx===0&&done.dy===0){
-    // Keep the native dialog visible to explain why the workspace did not
-    // shift: an already-balanced Screen should be an explicit no-op.
+  }catch(err){console.warn('[TEST395] static preview',err);}
+  var viewResult=centerEditorViewport395(t,g);
+  if(!viewResult.ok){
+    centerResult388.workspaceError=viewResult.error;
     $('#ricoDimCenterStatus388').text(
-      'Already balanced. Window Dimensions: Left '+done.windowLeft+
-      ', Right '+done.windowRight+'. No artwork movement needed.'
-    ).css('color','#9cddaa');
+      'Window Dimensions saved. '+viewResult.error
+    ).css('color','#e8ae68');
     return;
   }
+  centerResult388.workspace=viewResult;
+  $('#ricoDimCenterStatus388').text(
+    'Window Dimensions centered. Left '+done.windowLeft+
+    ', Right '+done.windowRight+'. Workspace recentered.'
+  ).css('color','#9cddaa');
   if(window.UI&&UI.closeDialog)UI.closeDialog();
+  // Native UI.Dialog closing is asynchronous in some layouts. Run the
+  // same camera alignment again after the overlay has been dismissed.
+  if(typeof requestAnimationFrame==='function')
+    requestAnimationFrame(function(){centerEditorViewport395(t,g);});
   try{if(t.frames&&t.frames.updateFrameInfo)t.frames.updateFrameInfo();}catch(_){}
+
 }
 
 
@@ -591,7 +636,8 @@ if(!Editor.prototype.__ricoDimensions79){
 }
 
 window.RICO_TEST388_CENTER_ARTWORK={
-  version:394,findReference:artTarget388,plan:planCenter389,center:centerWindow388,
+  version:395,findReference:artTarget388,plan:planCenter389,center:centerWindow388,
+  alignWorkspace:centerEditorViewport395,
   request:requestCenterArtwork388,bindEvents:bindDialogEvents392,
   getState:function(){return centerResult388;}
 };
