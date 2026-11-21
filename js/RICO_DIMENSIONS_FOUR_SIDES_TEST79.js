@@ -131,6 +131,24 @@ function centerWindow388(t,g){
         written.push({x:x,y:y,frame:n,original:to});
       }
     }
+    // TEST390: Confirm the native layer actually accepted the move.
+    // Earlier tests reported success after writing, but did not check
+    // whether the editor's getCell reads back the translated artwork.
+    for(var vi=0;vi<plan.staticFrames.length;vi++){
+      var verifyFrame=plan.staticFrames[vi],original=plan.snapshots[verifyFrame],checked=false;
+      for(var vy=0;vy<plan.height&&!checked;vy++)for(var vx=0;vx<plan.width;vx++){
+        var expected=original[vy][vx];
+        if(expected.t===plan.blank.t)continue;
+        var tx=vx+plan.dx,ty=vy+plan.dy;
+        if(tx<0||ty<0||tx>=plan.width||ty>=plan.height)continue;
+        var actual=layer.getCell({x:tx,y:ty,frame:verifyFrame});
+        if(!actual||Number(actual.t)!==Number(expected.t)||
+          Number(actual.fc)!==Number(expected.fc)||
+          Number(actual.bc)!==Number(expected.bc))
+          throw Error('Frame '+(verifyFrame+1)+': translated cell could not be verified.');
+        checked=true;break;
+      }
+    }
   }catch(err){
     // If the editor refuses a cell write, restore all earlier writes rather
     // than leaving a partially translated scene.
