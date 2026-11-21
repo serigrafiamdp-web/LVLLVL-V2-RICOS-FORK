@@ -110,105 +110,172 @@ function planCenter389(t,g){
     scrollFrames:scrollFrames,camera:camera,snapshots:snapshots,blank:blank,
     width:w,height:h,limited:dx!==wantX||dy!==wantY,margins:margins};
 }
+/* TEST393 — native document-frame centering, no drawing-tool restriction.
+ * LVLLVL GridLayer.setCell silently ignores writes while Marquee selection
+ * is active. TEST389-392 relied on it, so a valid geometry calculation could
+ * still leave the actual editor artwork unchanged.
+ * Work on the real layer.frames[n].data arrays directly, just as
+ * GridLayer.setGridDimensions does. Preserve every property of source cells,
+ * keep full scrolling frames and all 52 source columns untouched, mark the
+ * project modified, invalidate layer canvases and force a native redraw.
+ */
 function centerWindow388(t,g){
   var plan=planCenter389(t,g);
   if(!plan.ok)return plan;
-  var layer=t.layers.getSelectedLayerObject(),history=t.history,started=false;
-  if(!plan.dx&&!plan.dy){
-    // Geometry may still need a centered 40x25 viewport (the drawing itself
-    // may already be centered physically); process window setup below.
-  }
-  var written=[];
+  var layer=t&&t.layers&&t.layers.getSelectedLayerObject&&t.layers.getSelectedLayerObject();
+  if(!layer||!layer.frames)return{ok:false,error:'The active Grid layer is unavailable.'};
+  var allStatic=plan.staticFrames,changes=[],newData={},oldData={};
+  var blankId=Number.isInteger(layer.blankTileId)?layer.blankTileId:plan.blank.t;
+  var blankColor=0;
   try{
-    if(history&&history.startEntry&&history.endEntry){
-      history.startEntry('Center Artwork (Rico Screen Dimensions)');
-      started=true;
-    }
-    for(var fi=0;fi<plan.staticFrames.length;fi++){
-      var n=plan.staticFrames[fi],rows=plan.snapshots[n];
-      for(var y=0;y<plan.height;y++)for(var x=0;x<plan.width;x++){
-        var sx=x-plan.dx,sy=y-plan.dy;
-        var from=sx>=0&&sy>=0&&sx<plan.width&&sy<plan.height?
-          rows[sy][sx]:plan.blank;
-        var to=rows[y][x];
-        // Compare metadata too: a colored blank is a real, significant cell.
-        if(JSON.stringify(from)===JSON.stringify(to))continue;
-        var v=Object.assign({},from,{x:x,y:y,frame:n});
-        layer.setCell(v);
-        written.push({x:x,y:y,frame:n,original:to});
+    var first=layer.frames[allStatic[0]].data[0][0];
+    if(first&&Number.isInteger(first.fc))blankColor=first.fc;
+  }catch(_){}
+  function makeBlank(){
+    return{t:blankId,fc:blankColor,bc:-1,rz:0,fh:0,fv:0};
+  }
+  function value(c,key,def){return typeof c[key]==='undefined'?def:c[key];}
+  function record(x,y,frame,oldCell,newCell){
+    return{x:x,y:y,frame:frame,layerRef:layer.layerRef,
+      oldCharacter:oldCell.t,newCharacter:newCell.t,
+      oldColor:oldCell.fc,newColor:newCell.fc,
+      oldBgColor:oldCell.bc,newBgColor:newCell.bc,
+      oldRz:value(oldCell,'rz',0),newRz:value(newCell,'rz',0),
+      oldFh:value(oldCell,'fh',0),newFh:value(newCell,'fh',0),
+      oldFv:value(oldCell,'fv',0),newFv:value(newCell,'fv',0),
+      oldRx:value(oldCell,'rx',0),newRx:value(newCell,'rx',0),
+      oldRy:value(oldCell,'ry',0),newRy:value(newCell,'ry',0),
+      oldB:value(oldCell,'b',false),newB:value(newCell,'b',false)};
+  }
+  try{
+    // Prepare complete new data BEFORE modifying any live frames.
+    for(var j=0;j<allStatic.length;j++){
+      var n=allStatic[j],frame=layer.frames[n],original=frame&&frame.data;
+      if(!Array.isArray(original)||original.length!==plan.height||
+        !original[0]||original[0].length!==plan.width)
+        return{ok:false,error:'Frame '+(n+1)+' has an unsupported cell grid.'};
+      oldData[n]=original;
+      var shifted=[];
+      for(var y=0;y<plan.height;y++){
+        var row=[];
+        for(var x=0;x<plan.width;x++){
+          var px=x-plan.dx,py=y-plan.dy;
+          var cell=(px>=0&&py>=0&&px<plan.width&&py<plan.height)?
+            original[py][px]:null;
+          var next=cell?Object.assign({},cell):makeBlank();
+          row.push(next);
+          var prev=original[y][x];
+          if(prev&&(prev.t!==next.t||prev.fc!==next.fc||
+              prev.bc!==next.bc||prev.rz!==next.rz||
+              prev.fh!==next.fh||prev.fv!==next.fv||
+              prev.b!==next.b||prev.rx!==next.rx||prev.ry!==next.ry))
+            changes.push(record(x,y,n,prev,next));
+        }
+        shifted.push(row);
       }
-    }
-    // TEST390: Confirm the native layer actually accepted the move.
-    // Earlier tests reported success after writing, but did not check
-    // whether the editor's getCell reads back the translated artwork.
-    for(var vi=0;vi<plan.staticFrames.length;vi++){
-      var verifyFrame=plan.staticFrames[vi],original=plan.snapshots[verifyFrame],checked=false;
-      for(var vy=0;vy<plan.height&&!checked;vy++)for(var vx=0;vx<plan.width;vx++){
-        var expected=original[vy][vx];
-        if(expected.t===plan.blank.t)continue;
-        var tx=vx+plan.dx,ty=vy+plan.dy;
-        if(tx<0||ty<0||tx>=plan.width||ty>=plan.height)continue;
-        var actual=layer.getCell({x:tx,y:ty,frame:verifyFrame});
-        if(!actual||Number(actual.t)!==Number(expected.t)||
-          Number(actual.fc)!==Number(expected.fc)||
-          Number(actual.bc)!==Number(expected.bc))
-          throw Error('Frame '+(verifyFrame+1)+': translated cell could not be verified.');
-        checked=true;break;
-      }
+      newData[n]=shifted;
     }
   }catch(err){
-    // If the editor refuses a cell write, restore all earlier writes rather
-    // than leaving a partially translated scene.
-    for(var ri=written.length-1;ri>=0;ri--){
-      var prev=written[ri];
-      try{layer.setCell(Object.assign({},prev.original,{
-        x:prev.x,y:prev.y,frame:prev.frame
-      }));}catch(_){}
-    }
-    return{ok:false,error:'Could not move the artwork: '+(err&&err.message||err)};
-  }finally{
-    if(started)try{history.endEntry();}catch(_){}
+    return{ok:false,error:'Cannot prepare the artwork: '+(err&&err.message||err)};
   }
-  var api=window.RICO_TEST75_WINDOW_DIMENSION;
-  for(var f=0;f<g.frames.length;f++){
-    var frame=g.frames[f],scroll=plan.scrollFrames.indexOf(f)>=0;
-    var old=api&&api.getConfig?api.getConfig(g,f):frame.ricoWindowDimensionV1;
-    var vw=Math.min(plan.width,Math.max(1,Number(old&&old.width)||40));
-    var vh=Math.min(plan.height,Math.max(1,Number(old&&old.height)||25));
-    var win=scroll?plan.camera[f]:
-      {version:1,
-        x:Math.max(0,Math.min(plan.width-vw,Math.round((plan.width-vw)/2))),
-        y:Math.max(0,Math.min(plan.height-vh,Math.round((plan.height-vh)/2))),
-        width:vw,height:vh,clearOutside:false};
-    frame.ricoWindowDimensionV1=win;
-    if(scroll){
-      var area=api&&api.getScrollArea?api.getScrollArea(g,f):frame.ricoScrollAreaV1;
-      var a=area||{x:0,y:0,width:plan.width,height:plan.height};
-      var x0=Math.min(a.x,win.x),y0=Math.min(a.y,win.y);
-      var x1=Math.max(a.x+a.width,win.x+win.width);
-      var y1=Math.max(a.y+a.height,win.y+win.height);
-      frame.ricoScrollAreaV1={version:1,x:x0,y:y0,
-        width:Math.min(plan.width,x1)-x0,
-        height:Math.min(plan.height,y1)-y0,clearOutside:false};
-    }else{
-      // Static frames contain physically centered art. Their 40x25
-      // export viewport is centered within the wider Screen too.
-      frame.ricoScrollAreaV1={version:1,x:win.x,y:win.y,width:vw,height:vh,clearOutside:false};
-    }
-  }
+  var history=t.history,historyStarted=false;
   try{
-    if(typeof t.modified==='function')t.modified();
-    if(g.invalidateAllCells)g.invalidateAllCells();
-    if(g.redraw)g.redraw({allCells:true});
-  }catch(err){console.warn('[RICO TEST389] Preview refresh',err);}
-  centerResult388={status:'SIDES BALANCED',anchorFrame:plan.reference,
-    shiftX:plan.dx,shiftY:plan.dy,movedFrames:plan.staticFrames.length,
-    scrollFrames:plan.scrollFrames.length,cellChanges:written.length,
-    margins:plan.margins,limited:plan.limited};
-  console.info('[RICO TEST391] Balanced Screen expansion',centerResult388);
+    if(changes.length&&history&&history.startEntry&&history.endEntry){
+      history.startEntry('Center Artwork (Rico Screen Dimensions)');
+      historyStarted=true;
+      // The planned move writes each destination once: append native
+      // setCell undo records in O(n), rather than O(n^2) addAction dedupe.
+      if(Array.isArray(history.changes)){
+        for(var ci=0;ci<changes.length;ci++)
+          history.changes.push({name:'setCell',params:changes[ci]});
+      }else if(typeof history.addAction==='function'){
+        for(var ai=0;ai<changes.length;ai++)
+          history.addAction('setCell',changes[ai]);
+      }
+    }
+    for(var k=0;k<allStatic.length;k++){
+      var frameNo=allStatic[k];
+      layer.frames[frameNo].data=newData[frameNo];
+    }
+    // Verify live backing storage: the exporter and editor read this exact
+    // array. Comparing a nonblank source cell also catches silent no-ops.
+    var probeFound=false;
+    for(var z=0;z<allStatic.length&&!probeFound;z++){
+      var idx=allStatic[z],old=oldData[idx];
+      for(var yy=0;yy<plan.height&&!probeFound;yy++)for(var xx=0;xx<plan.width;xx++){
+        if(!old[yy][xx]||old[yy][xx].t===blankId)continue;
+        var tx=xx+plan.dx,ty=yy+plan.dy;
+        if(tx<0||ty<0||tx>=plan.width||ty>=plan.height)continue;
+        var actual=layer.getCell({x:tx,y:ty,frame:idx});
+        if(!actual||actual.t!==old[yy][xx].t||actual.fc!==old[yy][xx].fc||
+          actual.bc!==old[yy][xx].bc)
+          throw Error('The grid did not accept the shifted cells.');
+        probeFound=true;break;
+      }
+    }
+    if(!probeFound&&!changes.length){
+      // Already balanced: the C64 viewport can still be repositioned.
+    }else if(!probeFound)throw Error('No source cells could be verified.');
+  }catch(err){
+    for(var bk=0;bk<allStatic.length;bk++){
+      var id=allStatic[bk];
+      if(oldData[id]&&layer.frames[id])layer.frames[id].data=oldData[id];
+    }
+    if(historyStarted&&history.changes)history.changes.length=0;
+    if(historyStarted)try{history.endEntry();}catch(_){}
+    return{ok:false,error:'Could not update live frames: '+(err&&err.message||err)};
+  }
+  if(historyStarted)try{history.endEntry();}catch(err){console.warn('[TEST393] History save',err);}
+  var api=window.RICO_TEST75_WINDOW_DIMENSION;
+  for(var fi=0;fi<g.frames.length;fi++){
+    var fr=g.frames[fi],scroll=plan.scrollFrames.indexOf(fi)>=0;
+    var oldW=api&&api.getConfig?api.getConfig(g,fi):fr.ricoWindowDimensionV1;
+    var vw=Math.max(1,Math.min(plan.width,Number(oldW&&oldW.width)||40));
+    var vh=Math.max(1,Math.min(plan.height,Number(oldW&&oldW.height)||25));
+    // C64 export uses a centered 40x25 viewport; the editor's static
+    // Screen is balanced physically by the direct data move above.
+    var win=scroll?plan.camera[fi]:{
+      version:1,x:Math.floor((plan.width-vw)/2),
+      y:Math.floor((plan.height-vh)/2),width:vw,height:vh,clearOutside:false
+    };
+    fr.ricoWindowDimensionV1=win;
+    if(scroll){
+      var oldArea=api&&api.getScrollArea?api.getScrollArea(g,fi):fr.ricoScrollAreaV1;
+      var ar=oldArea||{x:0,y:0,width:plan.width,height:plan.height};
+      var ax=Math.min(ar.x,win.x),ay=Math.min(ar.y,win.y);
+      var rx=Math.max(ar.x+ar.width,win.x+win.width);
+      var ry=Math.max(ar.y+ar.height,win.y+win.height);
+      fr.ricoScrollAreaV1={version:1,x:ax,y:ay,
+        width:Math.min(plan.width,rx)-ax,height:Math.min(plan.height,ry)-ay,
+        clearOutside:false};
+    }else{
+      fr.ricoScrollAreaV1={version:1,x:win.x,y:win.y,
+        width:win.width,height:win.height,clearOutside:false};
+    }
+  }
+  function redraw393(){
+    try{
+      if(typeof layer.invalidateAllCells==='function')layer.invalidateAllCells();
+      if(typeof g.invalidateAllCells==='function')g.invalidateAllCells();
+      if(typeof g.redraw==='function')g.redraw({allCells:true});
+      else if(t.gridView2d&&t.gridView2d.draw)t.gridView2d.draw({allCells:true});
+    }catch(err){console.warn('[TEST393] redraw',err);}
+  }
+  try{if(typeof t.modified==='function')t.modified();}catch(err){}
+  redraw393();
+  // A second redraw AFTER closing the native UI.Dialog ensures the editor
+  // canvas uses the freshly replaced live document frames.
+  if(typeof requestAnimationFrame==='function'){
+    requestAnimationFrame(function(){redraw393();});
+  }
+  centerResult388={status:changes.length?'ARTWORK SHIFTED':'ALREADY BALANCED',
+    anchorFrame:plan.reference,shiftX:plan.dx,shiftY:plan.dy,
+    movedFrames:allStatic.length,scrollFrames:plan.scrollFrames.length,
+    cellChanges:changes.length,margins:plan.margins,storage:'layer.frames[].data',
+    limited:plan.limited};
+  console.info('[RICO TEST393] Native artwork data centered',centerResult388);
   return{ok:true,reference:plan.reference,dx:plan.dx,dy:plan.dy,
-    frames:plan.staticFrames.length,cellChanges:written.length,
-    margins:plan.margins};
+    frames:allStatic.length,cellChanges:changes.length,margins:plan.margins};
 }
 function requestCenterArtwork388(){
   var t=activeEditor&&activeEditor.textModeEditor,g=t&&t.graphic;
@@ -264,6 +331,14 @@ function requestCenterArtwork388(){
     'Screen margins balanced: Left '+done.margins.after.left+
     ', Right '+done.margins.after.right+'; '+done.dx+' columns moved.'
   ).css('color','#9cddaa');
+  // When the current frame is the full scrolling map, its cells must remain
+  // unshifted to avoid cropping. Show the first corrected static frame so
+  // the user can immediately SEE the alignment in the actual work area.
+  try{
+    var cur=g.getCurrentFrame?g.getCurrentFrame():-1;
+    if(plan.scrollFrames.indexOf(cur)>=0&&t.frames&&t.frames.gotoFrame)
+      t.frames.gotoFrame(plan.reference);
+  }catch(err){console.warn('[TEST393] frame navigation',err);}
   if(window.UI&&UI.closeDialog)UI.closeDialog();
   try{if(t.frames&&t.frames.updateFrameInfo)t.frames.updateFrameInfo();}catch(_){}
 }
@@ -497,7 +572,7 @@ if(!Editor.prototype.__ricoDimensions79){
 }
 
 window.RICO_TEST388_CENTER_ARTWORK={
-  version:392,findReference:artTarget388,plan:planCenter389,center:centerWindow388,
+  version:393,findReference:artTarget388,plan:planCenter389,center:centerWindow388,
   request:requestCenterArtwork388,bindEvents:bindDialogEvents392,
   getState:function(){return centerResult388;}
 };
