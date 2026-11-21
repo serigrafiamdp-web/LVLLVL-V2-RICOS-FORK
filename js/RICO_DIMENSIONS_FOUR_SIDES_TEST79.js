@@ -26,67 +26,178 @@ function artTarget388(t,g){
   if(!chosen)return{ok:false,error:'No visible artwork was found.'};
   return{ok:true,frame:chosen.frame,rect:chosen.rect};
 }
-function centerWindow388(t,g){
+// TEST389: TEST388 adjusted only Rico's Window. Static frames render the
+// entire Screen, ignoring that window. Move their ACTUAL cells and colors;
+// keep any scrolling frame's full source map intact and move its camera
+// instead. This prevents cropping world map columns on the final frame.
+function blankTile389(layer){
+  var ts=layer.getTileSet&&layer.getTileSet();
+  var tiles=ts&&ts.tileData||[];
+  for(var k=0;k<tiles.length;k++){
+    var pix=tiles[k]&&tiles[k].data&&tiles[k].data[0];
+    if(pix&&pix.length===64&&!pix.some(function(v){return !!v;}))return k;
+  }
+  return -1;
+}
+function planCenter389(t,g){
   var art=artTarget388(t,g);if(!art.ok)return art;
-  var width=Math.max(1,g.getGridWidth()|0),height=Math.max(1,g.getGridHeight()|0);
-  var ref=art.rect,api=window.RICO_TEST75_WINDOW_DIMENSION;
-  var count=g.frames&&g.frames.length||0;
-  var anchorWidth=Math.min(40,width),anchorHeight=Math.min(25,height);
-  // Round toward the nearest whole C64 character cell.
-  var desiredX=Math.max(0,Math.min(width-anchorWidth,
-    Math.round(ref.x+(ref.width-anchorWidth)/2)));
-  var desiredY=Math.max(0,Math.min(height-anchorHeight,
-    Math.round(ref.y+(ref.height-anchorHeight)/2)));
-  var updated=0;
-  for(var i=0;i<count;i++){
-    var fr=g.frames[i];
-    var previous=api&&api.getConfig?api.getConfig(g,i):fr.ricoWindowDimensionV1;
-    var w=Math.max(1,Math.min(width,Number(previous&&previous.width)||anchorWidth));
-    var h=Math.max(1,Math.min(height,Number(previous&&previous.height)||anchorHeight));
-    var wx=Math.max(0,Math.min(width-w,Math.round(ref.x+(ref.width-w)/2)));
-    var wy=Math.max(0,Math.min(height-h,Math.round(ref.y+(ref.height-h)/2)));
-    var view={version:1,x:wx,y:wy,width:w,height:h,clearOutside:false};
-    var originalArea=api&&api.getScrollArea?api.getScrollArea(g,i):fr.ricoScrollAreaV1;
-    var area=originalArea?{version:1,x:originalArea.x,y:originalArea.y,width:originalArea.width,height:originalArea.height,clearOutside:false}:
-      {version:1,x:0,y:0,width:width,height:height,clearOutside:false};
-    if(wx<area.x||wy<area.y||wx+w>area.x+area.width||wy+h>area.y+area.height){
-      if(fr.ricoMapScrollV1&&fr.ricoMapScrollV1.type){
-        // Preserve all previously included scroll-source cells.
-        var x0=Math.min(wx,area.x),y0=Math.min(wy,area.y);
-        var x1=Math.max(wx+w,area.x+area.width),y1=Math.max(wy+h,area.y+area.height);
-        area={version:1,x:x0,y:y0,width:Math.min(width,x1)-x0,
-          height:Math.min(height,y1)-y0,clearOutside:false};
-      }else{
-        area={version:1,x:wx,y:wy,width:w,height:h,clearOutside:false};
+  var layer=t.layers&&t.layers.getSelectedLayerObject&&t.layers.getSelectedLayerObject();
+  if(!layer||typeof layer.getCell!=='function'||typeof layer.setCell!=='function')
+    return{ok:false,error:'A grid layer with editable cells is required.'};
+  var w=g.getGridWidth(),h=g.getGridHeight();
+  var tile=blankTile389(layer);
+  if(tile<0)return{ok:false,error:'A blank character is required to shift the artwork safely.'};
+  var blank={t:tile,fc:0,bc:-1};
+  var r=art.rect,viewW=Math.min(40,w),viewH=Math.min(25,h);
+  var wantX=Math.round((viewW-r.width)/2-r.x);
+  var wantY=Math.round((viewH-r.height)/2-r.y);
+  var staticFrames=[],scrollFrames=[],snapshots={},minX=w,minY=h,maxX=-1,maxY=-1;
+  // Read/copy all cells before ANY mutations. This also ensures the source
+  // remains stable while writing overlapping shifted destinations.
+  for(var f=0;f<g.frames.length;f++){
+    var scroll=!!(g.frames[f].ricoMapScrollV1&&g.frames[f].ricoMapScrollV1.type);
+    if(scroll){scrollFrames.push(f);continue;}
+    staticFrames.push(f);
+    var rows=[];
+    for(var y=0;y<h;y++){
+      var row=[];
+      for(var x=0;x<w;x++){
+        var raw=layer.getCell({x:x,y:y,frame:f});
+        var c=raw&&raw!==false?Object.assign({},raw):Object.assign({},blank);
+        row.push(c);
+        // Treat blank character cells with deliberately colored backgrounds
+        // as significant; moving them must not silently discard colors.
+        var meaningful=c.t!==tile||Number(c.fc)!==0||
+          (typeof c.bc!=='undefined'&&Number(c.bc)!==-1);
+        if(meaningful){
+          minX=Math.min(minX,x);maxX=Math.max(maxX,x);
+          minY=Math.min(minY,y);maxY=Math.max(maxY,y);
+        }
+      }
+      rows.push(row);
+    }
+    snapshots[f]=rows;
+  }
+  if(!staticFrames.length)return{ok:false,error:'No static frames found; Center Artwork cannot move a scrolling map.'};
+  if(maxX<0)return{ok:false,error:'The static frames contain no visible or colored cells.'};
+  // Clamp shifts so no meaningful cell/color can leave the Screen.
+  var dx=Math.max(-minX,Math.min(w-1-maxX,wantX));
+  var dy=Math.max(-minY,Math.min(h-1-maxY,wantY));
+  var api=window.RICO_TEST75_WINDOW_DIMENSION;
+  var camera={};
+  if(dx||dy){
+    for(var si=0;si<scrollFrames.length;si++){
+      var n=scrollFrames[si],fr=g.frames[n];
+      var old=api&&api.getConfig?api.getConfig(g,n):fr.ricoWindowDimensionV1;
+      var ww=Math.min(w,Math.max(1,Number(old&&old.width)||viewW));
+      var hh=Math.min(h,Math.max(1,Number(old&&old.height)||viewH));
+      // Apply the inverse movement to a scroll frame's viewport so its art
+      // still lines up with the shifted static frames on transition.
+      var cx=Math.max(0,Math.min(w-ww,-dx));
+      var cy=Math.max(0,Math.min(h-hh,-dy));
+      camera[n]={version:1,x:cx,y:cy,width:ww,height:hh,clearOutside:false};
+    }
+  }
+  return{ok:true,reference:art.frame,dx:dx,dy:dy,staticFrames:staticFrames,
+    scrollFrames:scrollFrames,camera:camera,snapshots:snapshots,blank:blank,
+    width:w,height:h,limited:dx!==wantX||dy!==wantY};
+}
+function centerWindow388(t,g){
+  var plan=planCenter389(t,g);
+  if(!plan.ok)return plan;
+  if(!plan.dx&&!plan.dy){
+    centerResult388={status:'ALREADY CENTERED',anchorFrame:plan.reference,
+      movedFrames:0,scrollFrames:plan.scrollFrames.length,shiftX:0,shiftY:0};
+    return{ok:true,already:true,dx:0,dy:0};
+  }
+  var layer=t.layers.getSelectedLayerObject(),history=t.history,started=false;
+  var written=[];
+  try{
+    if(history&&history.startEntry&&history.endEntry){
+      history.startEntry('Center Artwork (Rico Screen Dimensions)');
+      started=true;
+    }
+    for(var fi=0;fi<plan.staticFrames.length;fi++){
+      var n=plan.staticFrames[fi],rows=plan.snapshots[n];
+      for(var y=0;y<plan.height;y++)for(var x=0;x<plan.width;x++){
+        var sx=x-plan.dx,sy=y-plan.dy;
+        var from=sx>=0&&sy>=0&&sx<plan.width&&sy<plan.height?
+          rows[sy][sx]:plan.blank;
+        var to=rows[y][x];
+        // Compare metadata too: a colored blank is a real, significant cell.
+        if(JSON.stringify(from)===JSON.stringify(to))continue;
+        var v=Object.assign({},from,{x:x,y:y,frame:n});
+        layer.setCell(v);
+        written.push({x:x,y:y,frame:n,original:to});
       }
     }
-    fr.ricoWindowDimensionV1=view;
-    fr.ricoScrollAreaV1=area;
-    updated++;
+  }catch(err){
+    // If the editor refuses a cell write, restore all earlier writes rather
+    // than leaving a partially translated scene.
+    for(var ri=written.length-1;ri>=0;ri--){
+      var prev=written[ri];
+      try{layer.setCell(Object.assign({},prev.original,{
+        x:prev.x,y:prev.y,frame:prev.frame
+      }));}catch(_){}
+    }
+    return{ok:false,error:'Could not move the artwork: '+(err&&err.message||err)};
+  }finally{
+    if(started)try{history.endEntry();}catch(_){}
+  }
+  var api=window.RICO_TEST75_WINDOW_DIMENSION;
+  for(var f=0;f<g.frames.length;f++){
+    var frame=g.frames[f],scroll=plan.scrollFrames.indexOf(f)>=0;
+    var old=api&&api.getConfig?api.getConfig(g,f):frame.ricoWindowDimensionV1;
+    var vw=Math.min(plan.width,Math.max(1,Number(old&&old.width)||40));
+    var vh=Math.min(plan.height,Math.max(1,Number(old&&old.height)||25));
+    var win=scroll?plan.camera[f]:
+      {version:1,x:0,y:0,width:vw,height:vh,clearOutside:false};
+    frame.ricoWindowDimensionV1=win;
+    if(scroll){
+      var area=api&&api.getScrollArea?api.getScrollArea(g,f):frame.ricoScrollAreaV1;
+      var a=area||{x:0,y:0,width:plan.width,height:plan.height};
+      var x0=Math.min(a.x,win.x),y0=Math.min(a.y,win.y);
+      var x1=Math.max(a.x+a.width,win.x+win.width);
+      var y1=Math.max(a.y+a.height,win.y+win.height);
+      frame.ricoScrollAreaV1={version:1,x:x0,y:y0,
+        width:Math.min(plan.width,x1)-x0,
+        height:Math.min(plan.height,y1)-y0,clearOutside:false};
+    }else{
+      // Static frames display the aligned screen art at the C64 origin.
+      frame.ricoScrollAreaV1={version:1,x:0,y:0,width:vw,height:vh,clearOutside:false};
+    }
   }
   try{
+    if(typeof t.modified==='function')t.modified();
     if(g.invalidateAllCells)g.invalidateAllCells();
     if(g.redraw)g.redraw({allCells:true});
-  }catch(err){console.warn('[RICO TEST388] Preview refresh',err);}
-  centerResult388={status:'CENTERED',anchorFrame:art.frame,windowX:desiredX,
-     windowY:desiredY,frames:updated};
-  console.info('[RICO TEST388] Center Artwork: reference frame '+(art.frame+1)+
-    ', Window X='+desiredX+', Y='+desiredY+', frames='+updated);
-  return{ok:true,anchorFrame:art.frame,x:desiredX,y:desiredY,frames:updated};
+  }catch(err){console.warn('[RICO TEST389] Preview refresh',err);}
+  centerResult388={status:'ARTWORK MOVED',anchorFrame:plan.reference,
+    shiftX:plan.dx,shiftY:plan.dy,movedFrames:plan.staticFrames.length,
+    scrollFrames:plan.scrollFrames.length,cellChanges:written.length,
+    limited:plan.limited};
+  console.info('[RICO TEST389] Moved artwork',centerResult388);
+  return{ok:true,reference:plan.reference,dx:plan.dx,dy:plan.dy,
+    frames:plan.staticFrames.length,cellChanges:written.length};
 }
 function requestCenterArtwork388(){
   var t=activeEditor&&activeEditor.textModeEditor,g=t&&t.graphic;
   if(!g)return;
-  var art=artTarget388(t,g);
-  if(!art.ok){
+  var plan=planCenter389(t,g);
+  if(!plan.ok){
     centerArtworkRequested388=false;
-    $('#ricoDimCenterStatus388').text(art.error).css('color','#e8ae68');
+    $('#ricoDimCenterStatus388').text(plan.error).css('color','#e8ae68');
     return;
   }
   centerArtworkRequested388=true;
-  centerResult388={status:'PENDING',anchorFrame:art.frame,windowX:null,windowY:null};
-  $('#ricoDimCenterStatus388').text('Center Artwork: use Frame '+(art.frame+1)+
-    ' as reference. Apply to all frames after OK; no pixels or colors are moved.').css('color','#aaa');
+  centerResult388={status:'PENDING',anchorFrame:plan.reference,
+    shiftX:plan.dx,shiftY:plan.dy};
+  $('#ricoDimCenterStatus388').text('Center Artwork: shift '+plan.staticFrames.length+
+    ' static frames X '+(plan.dx>=0?'+':'')+plan.dx+
+    ', Y '+(plan.dy>=0?'+':'')+plan.dy+
+    ' cells on OK. '+plan.scrollFrames.length+
+    ' scrolling frame(s) keep all map cells.'+
+    (plan.limited?' Shift limited to avoid clipping artwork.':'')).css('color','#aaa');
 }
 
 
@@ -286,7 +397,7 @@ if(!Editor.prototype.__ricoDimensions79){
 }
 
 window.RICO_TEST388_CENTER_ARTWORK={
-  version:388,findReference:artTarget388,center: centerWindow388,
+  version:389,findReference:artTarget388,plan:planCenter389,center:centerWindow388,
   request:requestCenterArtwork388,getState:function(){return centerResult388;}
 };
 window.RICO_TEST79_DIMENSIONS={
