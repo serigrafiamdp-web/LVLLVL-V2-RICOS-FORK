@@ -134,11 +134,16 @@ function install(){
   var oldContext=context;
   state.error=null;
   try{
-   var result=originalExport.apply(this,arguments);
+   // Prevent a partially converted or unrelated exporter from downloading
+   // a standard-mode PRG before our ECM verification has completed.
+   var opts=Object.assign({},args||{},{download:false});
+   var result=originalExport.call(this,opts);
    if(result===false){
     state.error='Existing PRG exporter returned false; no ECM PRG confirmed.';
     return result;
    }
+   if(!result||typeof result.length!=='number'||result.length<3)
+    throw Error('TEST398: exporter did not return a valid PRG byte array.');
    if(oldContext.collected!==plan.frames||oldContext.built<1)
     throw Error('TEST398: ECM collected '+oldContext.collected+
       '/'+plan.frames+' frames, generated '+oldContext.built+
@@ -146,8 +151,15 @@ function install(){
    state.converted++;
    state.last={mode:plan.mode,glyphCount:plan.glyphCount,
     backgrounds:plan.backgrounds.slice(),frames:oldContext.collected,
-    asmBuilds:oldContext.built,prgBytes:result&&result.length||null};
+    asmBuilds:oldContext.built,prgBytes:result.length};
    console.info('[RICO TEST398] Exported 11-frame horizontal ECM PRG',state.last);
+   if(!args||args.download!==false){
+    if(typeof window.download!=='function')
+      throw Error('TEST398: window.download is unavailable.');
+    var filename=args&&args.filename||'rico-horizontal-ecm-test398.prg';
+    if(!/\.prg$/i.test(filename))filename+='.prg';
+    window.download(result,filename,'application/prg');
+   }
    return result;
   }catch(e){
    state.error=String(e&&e.message||e);
