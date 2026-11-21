@@ -35,7 +35,7 @@ function palettePlan(self,args){
  var ts=l.getTileSet&&l.getTileSet();
  if(!ts||!ts.tileData)return null;
  if(ts.getTileWidth&&ts.getTileWidth()!==8||ts.getTileHeight&&ts.getTileHeight()!==8)return null;
- if(args&&(args.sidData||args.music||args.sid))return null;
+ if(args&&(args.sidData||args.music||args.sid||args.mode==='extended'))return null;
  var colors={},ids={},frames=g.frames;
  for(var i=0;i<frames.length;i++){
   var f=frames[i]||{},cfg=f.ricoMapScrollV1||{},direction=cfg.type||'';
@@ -88,7 +88,7 @@ function encode(self,data){
   if(!Number.isInteger(t)||t<0||t>63||slot===undefined)
    throw Error('TEST398: unsupported tile/background at x'+xGlobal+' y'+(sourceY+y));
   // Native TEST186 doubles each source row for its horizontal wrap engine.
-  var code=t|(slot<<6),a=index+(y*width),b=a+width;
+  var code=t|(slot<<6),a=index+(y*width)+x,b=a+width;
   encoded[a]=code;encoded[b]=code;
  }
  data.map=encoded;
