@@ -19,12 +19,22 @@ function virtualCollect(self,i){
  var effective=fr;
  if(still){
    var ww=fr.ricoWindowDimensionV1||{};
-   if(ww.width!==40||ww.height!==25){
-     // Only a temporary 40x25 camera is synthesized; the editor is untouched.
+   if(ww.width===41&&ww.height===25){
+     // TEST397: 41st column is preview-only; preserve the still frame's
+     // actual X/Y so it aligns with the following horizontal scroll frame.
+     ww=Object.assign({},ww,{width:40});
+   }else if(ww.width!==40||ww.height!==25){
+     // Retain the previous fallback for unrelated/unsupported geometries.
      ww={x:0,y:0,width:40,height:25};
    }
-   var aa=fr.ricoScrollAreaV1||{};
-   if(aa.width<40||aa.height<25)aa={x:ww.x||0,y:ww.y||0,width:40,height:25};
+   var aa=fr.ricoScrollAreaV1||{},sx=ww.x||0,sy=ww.y||0;
+   if(!Number.isInteger(aa.x)||!Number.isInteger(aa.y)||
+      !Number.isInteger(aa.width)||!Number.isInteger(aa.height)||
+      aa.width<40||aa.height<25||aa.x>sx||aa.y>sy||
+      aa.x+aa.width<sx+40||aa.y+aa.height<sy+25){
+      // Static frames have no moving map: source = the 40x25 camera.
+      aa={x:sx,y:sy,width:40,height:25};
+   }
    effective=Object.assign({},fr,{ricoMapScrollV1:{type:'right',ticksPerStep:1,pixelsPerStep:1},
      ricoWindowDimensionV1:ww,ricoScrollAreaV1:aa});
  }
