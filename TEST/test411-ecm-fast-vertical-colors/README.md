@@ -1,6 +1,6 @@
 # TEST411 — Optimización conservadora Map Scroll ECM Up/Down + diagonales
 
-**Estado:** prueba de exportación/ensamblado y equivalencia de datos **PASS**; **VICE / fluidez real pendiente**. Fecha del trabajo: 21–22/11/2026 (Argentina).
+**Estado:** prueba de exportación/ensamblado y equivalencia de datos **PASS**, pero el usuario informó que el movimiento en VICE **sigue medio trabado**. No hay PASS de fluidez. Fecha del trabajo: 21–22/11/2026 (Argentina).
 
 **Editor aislado:** https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/TEST/test411-ecm-fast-vertical-colors/
 
@@ -64,3 +64,7 @@ Cargar la misma obra en TEST411, **sin modificar ticks ni fabricar proyectos de 
 Si falla un caso, registrar FAIL y volver a [TEST410](../test410-ecm-export-audit/README.md) sin modificar TEST406 PASS ni producción.
 
 **TEST406 checkpoint protegido:** https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test406-flex-ecm-pass-2026-11-21.
+
+## Continuación TEST412
+
+Por el informe de lentitud persistente de TEST411 se preparó [TEST412](../test412-ecm-fast-coarse-vertical/README.md), que optimiza el copiado de caracteres Up/Down y la ruta diagonal sparse. TEST411 queda intacto como referencia de comparación; TEST409 sigue desactivado.
