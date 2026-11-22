@@ -695,7 +695,7 @@ function export412(self,args){
     patchBytes:b.patchBytes,writes:b.writes,size:prg.length};
  if(args&&args.download===false)return prg;
  if(typeof window.download!=='function')throw Error('ECM: función de descarga no disponible.');
- window.download(prg,String(args&&args.filename||'RICO_BRUJO').replace(/\.prg$/i,'')+'_ECM412.prg','application/prg');
+ window.download(prg,String(args&&args.filename||'RICO_BRUJO').replace(/\.prg$/i,'')+'_ECM418.prg','application/prg');
  return prg;
 }
 
