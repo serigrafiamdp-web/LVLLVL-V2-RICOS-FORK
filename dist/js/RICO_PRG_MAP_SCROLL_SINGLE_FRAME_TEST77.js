@@ -212,6 +212,86 @@ function readGroup155(ts,frames,nativeAnimations){
 function hasGroups155(ts){
   try{var r=ts.getDocRecord(),v=r&&r.data&&r.data.ricoGroupAnimationsV1;return !!(v&&((v.bank1&&v.bank1.length)||(v.bank2&&v.bank2.length)));}catch(e){return false;}
 }
+
+// TEST405: True ECM packing for the *active* map-scroll PRG generator.
+// Screen bytes are [background slot:2 bits][physical glyph:6 bits].
+// Keep the original editor cells, charsets and animation metadata unchanged.
+function packMapEcm405(layer,frames,bank1,bank2,nativeAnimations,group) {
+  var used=new Uint8Array(256),map=new Int16Array(256),i,f,k,x,y,c,t;
+  for(i=0;i<256;i++)map[i]=-1;
+  for(f=0;f<frames.length;f++) {
+    for(y=0;y<25;y++)for(x=0;x<40;x++) {
+      c=layer.getCell({x:x,y:y,frame:f});
+      t=Number(c&&c.t);
+      if(!Number.isInteger(t)||t<0||t>255)
+        throw new Error('TEST405 ECM: indice de glifo invalido '+t+' en frame '+(f+1)+' ('+x+','+y+').');
+      used[t]=1;
+    }
+  }
+  if(group)for(i=0;i<group.ids.length;i++)used[group.ids[i]]=1;
+  var count=0,physicalUsed=new Uint8Array(64);
+  for(i=0;i<256;i++)if(used[i])count++;
+  if(count>64)throw new Error('TEST405 ECM: '+count+' glifos distintos; solo caben 64 entre todas las frames y animaciones.');
+  // Preserve used characters already in the VIC-II's first 64 positions.
+  for(i=0;i<64;i++)if(used[i]){map[i]=i;physicalUsed[i]=1;}
+  for(i=64;i<256;i++)if(used[i]){
+    var slot=-1;
+    for(k=0;k<64;k++)if(!physicalUsed[k]){slot=k;break;}
+    if(slot<0)throw new Error('TEST405 ECM: sin glifos fisicos libres.');
+    map[i]=slot;physicalUsed[slot]=1;
+  }
+  // Remap BOTH physical charsets, preserving the per-frame BANK selection.
+  var newBank1=new Uint8Array(bank1),newBank2=new Uint8Array(bank2);
+  for(i=0;i<256;i++)if(used[i]&&map[i]!==i) {
+    for(k=0;k<8;k++){
+      newBank1[map[i]*8+k]=bank1[i*8+k];
+      newBank2[map[i]*8+k]=bank2[i*8+k];
+    }
+  }
+  // Reserve a genuinely unused physical glyph for exposed areas and transitions.
+  var blank=-1;
+  for(i=63;i>=0;i--)if(!physicalUsed[i]){blank=i;break;}
+  if(blank<0){
+    for(i=0;i<64;i++){
+      var empty=true;
+      for(k=0;k<8;k++)if(newBank1[i*8+k]||newBank2[i*8+k]){empty=false;break;}
+      if(empty){blank=i;break;}
+    }
+  }
+  if(blank<0)throw new Error('TEST405 ECM: se necesita un glifo vacio para el scroll. Reserva una posicion entre 0 y 63.');
+  for(k=0;k<8;k++){newBank1[blank*8+k]=0;newBank2[blank*8+k]=0;}
+  for(f=0;f<frames.length;f++){
+    var fr=frames[f],palette=[fr.bg&15],encoded=new Uint8Array(1000);
+    for(y=0;y<25;y++)for(x=0;x<40;x++){
+      c=layer.getCell({x:x,y:y,frame:f});
+      t=Number(c&&c.t);
+      var bg=Number(c&&c.bc);
+      if(!Number.isInteger(bg)||bg<0||bg>15)bg=fr.bg&15;
+      var bgSlot=palette.indexOf(bg);
+      if(bgSlot<0){
+        if(palette.length>=4)
+          throw new Error('TEST405 ECM: frame '+(f+1)+' usa mas de cuatro fondos visibles. Revise el color en celda '+x+','+y+'.');
+        bgSlot=palette.length;palette.push(bg);
+      }
+      encoded[y*40+x]=(map[t]&63)|(bgSlot<<6);
+    }
+    while(palette.length<4)palette.push(palette[0]);
+    fr.screen=encoded;
+    fr.ecmColors=palette;
+  }
+  var mappedAnimations=[];
+  for(i=0;i<nativeAnimations.length;i++){
+    var anim=nativeAnimations[i];
+    if(used[anim.charCode])mappedAnimations.push(Object.assign({},anim,{charCode:map[anim.charCode]}));
+  }
+  if(group){
+    group.ids=group.ids.map(function(id){return map[id];});
+    group.codes=group.codes.map(function(col){return col.map(function(id){return map[id];});});
+  }
+  console.info('[TEST405 ECM] '+count+' glifos, 4 fondos por frame, remapeo fisico sin cambiar el proyecto.');
+  return {bank1:newBank1,bank2:newBank2,frames:frames,nativeAnimations:mappedAnimations,group:group,blank:blank};
+}
+
 function collect(self,args){
   var ed=self.editor,fc=frameCount(ed),layer=ed.layers.getSelectedLayerObject(),ts=getTileSet(ed),frames=[],hasScroll=false;
   var b2=getBank2(ts),bank1=charsetBytes(ts.tileData,ts.tileData),bank2=b2?charsetBytes(b2,ts.tileData):bank1;
@@ -238,8 +318,17 @@ function collect(self,args){
     });
   }
   var group155=readGroup155(ts,frames,nativeAnimations);
-  var blankChar=chooseBlankChar(frames,bank1,bank2,nativeAnimations,group155?group155.ids:[]);
-  return {editor:ed,layer:layer,tileSet:ts,frames:frames,bank1:bank1,bank2:bank2,hasScroll:hasScroll,blankChar:blankChar,nativeAnimations:nativeAnimations,group155:group155};
+  var isECM=!!(args&&args.mode==='extended') ||
+    !!(layer.getScreenMode && layer.getScreenMode() === 'c64ecm');
+  var blankChar;
+  if(isECM){
+    var packed=packMapEcm405(layer,frames,bank1,bank2,nativeAnimations,group155);
+    bank1=packed.bank1;bank2=packed.bank2;frames=packed.frames;
+    nativeAnimations=packed.nativeAnimations;group155=packed.group;blankChar=packed.blank;
+  } else {
+    blankChar=chooseBlankChar(frames,bank1,bank2,nativeAnimations,group155?group155.ids:[]);
+  }
+  return {editor:ed,layer:layer,tileSet:ts,frames:frames,bank1:bank1,bank2:bank2,hasScroll:hasScroll,blankChar:blankChar,nativeAnimations:nativeAnimations,group155:group155,ecm:isECM};
 }
 function supports(self,args){
   var ed=self.editor;if(!ed)return false;
@@ -357,10 +446,12 @@ function buildSource(d,options){
     fr0.screen && fr0.colors && fr0.screen.length===1000 && fr0.colors.length===1000 &&
     Array.prototype.every.call(fr0.screen,function(c){return c===fr0.screen[0];}) &&
     Array.prototype.every.call(fr0.colors,function(c){return c===fr0.colors[0];});
+  var bg2s=[],bg3s=[],bg4s=[];
   var durations=[],durationLo=[],durationHi=[],types=[],ticks=[],px=[],bgs=[],borders=[],fgs=[],banks=[],ptrlo=[],ptrhi=[],windowWs=[],windowHs=[],windowOffLo=[],windowOffHi=[],maxXLo=[],maxXHi=[],maxYLo=[],maxYHi=[],guardRows=[],d011bases=[],d016bases=[],d016HorizontalBases=[];
   for(var i=0;i<f.length;i++){
     durations.push(f[i].duration);durationLo.push(f[i].duration&255);durationHi.push((f[i].duration>>8)&255);types.push(f[i].typeCode);ticks.push(f[i].ticks);px.push(f[i].pixels);
     bgs.push(f[i].bg);borders.push(f[i].border);fgs.push(f[i].fg);banks.push(f[i].bank===2?0x0e:0x0c);
+    if(d.ecm){bg2s.push(f[i].ecmColors[1]);bg3s.push(f[i].ecmColors[2]);bg4s.push(f[i].ecmColors[3]);}
     var win=f[i].window||{x:0,y:0,width:40,height:25};
     var area=f[i].scrollArea||{x:0,y:0,width:40,height:25};
     var off=area.y*40+area.x,mx=area.width*8-1,my=area.height*8-1;
@@ -376,7 +467,7 @@ function buildSource(d,options){
     // (fine-Y = 0) exposes $3FFF idle-state graphics on the bottom lines.
     // Preserve $18 for real hardware Y-scroll and 24-row legacy geometry.
     // Never overwrite $3FFF: it is also byte 7 of glyph $FF in BANK 2.
-    d011bases.push(win.height<=24?0x10:(f[i].typeCode===0?0x1b:0x18));
+    d011bases.push((win.height<=24?0x10:(f[i].typeCode===0?0x1b:0x18)) | (d.ecm?0x40:0));
     d016bases.push(win.width<=38?0x00:0x08);
     d016HorizontalBases.push(0x00);
     var a=0x4000+i*1000;ptrlo.push(a&255);ptrhi.push((a>>8)&255);
@@ -1192,6 +1283,12 @@ function buildSource(d,options){
   out.push(' ldx current_frame');
   out.push(' lda bg_table,x');
   out.push(' sta $d021');
+  if(d.ecm){
+    out.push(' ldx current_frame');
+    out.push(' lda bg2_table,x');out.push(' sta $d022');
+    out.push(' lda bg3_table,x');out.push(' sta $d023');
+    out.push(' lda bg4_table,x');out.push(' sta $d024');
+  }
   out.push(' lda border_table,x');
   out.push(' sta $d020');
   out.push(' jsr show_blank_stage');
@@ -1210,6 +1307,12 @@ function buildSource(d,options){
   out.push(' ldx current_frame');
   out.push(' lda bg_table,x');
   out.push(' sta $d021');
+  if(d.ecm){
+    out.push(' ldx current_frame');
+    out.push(' lda bg2_table,x');out.push(' sta $d022');
+    out.push(' lda bg3_table,x');out.push(' sta $d023');
+    out.push(' lda bg4_table,x');out.push(' sta $d024');
+  }
   out.push(' lda border_table,x');
   out.push(' sta $d020');
   out.push(' lda fg_table,x');
@@ -1346,6 +1449,12 @@ function buildSource(d,options){
   out.push(' ldx current_frame');
   out.push(' lda bg_table,x');
   out.push(' sta $d021');
+  if(d.ecm){
+    out.push(' ldx current_frame');
+    out.push(' lda bg2_table,x');out.push(' sta $d022');
+    out.push(' lda bg3_table,x');out.push(' sta $d023');
+    out.push(' lda bg4_table,x');out.push(' sta $d024');
+  }
   out.push(' lda border_table,x');
   out.push(' sta $d020');
   out.push(' lda pending_fg');
@@ -2813,6 +2922,7 @@ function buildSource(d,options){
   emitNumericTable(out,'ticks_table',ticks);
   emitNumericTable(out,'pixels_table',px);
   emitNumericTable(out,'bg_table',bgs);
+  if(d.ecm){emitNumericTable(out,'bg2_table',bg2s);emitNumericTable(out,'bg3_table',bg3s);emitNumericTable(out,'bg4_table',bg4s);}
   emitNumericTable(out,'border_table',borders);
   emitNumericTable(out,'fg_table',fgs);
   emitNumericTable(out,'bank_table',banks);
