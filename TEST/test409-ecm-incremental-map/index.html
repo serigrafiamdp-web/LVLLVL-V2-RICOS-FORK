@@ -8,7 +8,7 @@
     <meta name="viewport" content="user-scalable=no, width=device-width, initial-scale=1, maximum-scale=1">
     <meta charset="utf-8">    
 
-    <title>LVLLVL RICO — TEST409 FAST ECM VERTICAL + DIAGONAL</title>
+    <title>LVLLVL RICO — TEST409 ROLLBACK / TEST408 SAFE</title>
     <meta name="description" content="Draw pictures using text characters">
     <meta property="og:image" content="images/logo-large.png" />
 
@@ -213,7 +213,8 @@
   <!-- TEST408 real-world 52x25+multiframe router fix for ECM Up/Down/diagonals. TEST406 horizontal PASS untouched. -->
   <script src="TEST/test408-ecm-router-real-projects/js/RICO_ECM_ROUTER_REAL_PROJECTS_TEST408.js?v=408-52x25-11frames-routing-a2"></script>
   <!-- TEST409: one-pass ECM sparse Color RAM 192/IRQ and 65-edge diagonal incremental buffer. Trial only; production unchanged. -->
-  <script src="TEST/test409-ecm-incremental-map/js/RICO_ECM_INCREMENTAL_MAP_TEST409.js?v=409-single-scan-dynamic-diag-shift-b2"></script>
+  <!-- TEST409 FAIL / QUARANTINED: never load experimental visual-corruption motor.
+       This page intentionally falls back to the last working TEST408 exporter. -->
   <!-- TEST384: unify all native title mouse hints with the active UI theme -->
   <script src="TEST/test384-themed-mouse-hints/js/RICO_THEMED_HINTS_TEST384.js?v=384-native-title-dark-ui"></script>
   <!-- TEST386: portal original Frames controls outside clipped workspace; hard-limit right dock. TEST385 disabled. -->
