@@ -44,8 +44,11 @@ function baseline(self){
    width:g.getGridWidth(),height:g.getGridHeight()};
 }
 function cardBridge(prof){
+ // TEST406 PASS owns horizontal-only maps. Never hijack that validated export.
+ var vertical={'up':1,'down':1,'pingpong-up':1,'pingpong-down':1,
+  'move-up':1,'move-down':1,'movein-up':1,'movein-down':1};
  return !!cardinal&&!!engine&&prof.width>40&&prof.height===25&&prof.fs.length<=32&&
-  prof.types.some(function(t){return CARD[t];})&&
+  prof.types.some(function(t){return vertical[t];})&&
   prof.types.every(function(t){return !t||!!CARD[t];});
 }
 function diagonalBridge(prof){
@@ -86,6 +89,7 @@ function projectCardinal(self,p){
  });
  graphic.getGridWidth=function(){return 40;};
  graphic.getGridHeight=function(){return 25;};
+ layer.getScreenMode=function(){return p.mode==='textmode'||p.mode==='standard'||p.mode==='text'?'c64standard':p.mode;};
  layer.getCell=function(pos){
    var i=Number(pos.frame)||0;
    return p.layer.getCell.call(p.layer,Object.assign({},pos,{x:pos.x+clip[i]}));
@@ -228,7 +232,9 @@ function install(){
    // known to have no exact route. Other unaffected projects keep their
    // existing production exporter.
    var needsFix=p.types.some(function(t){return t==='up'||t==='down'||DIAG[t];});
-   if(needsFix&&p.width>40&&p.height>25&&!diagonalBridge(p)){
+   if(needsFix&&((p.width>40&&p.height>25&&!diagonalBridge(p))||
+     (p.types.some(function(t){return DIAG[t];})&&p.fs.length>=2)||
+     (p.types.some(function(t){return t==='up'||t==='down';})&&p.fs.length>1&&p.height>25))){
     state.status='UNSUPPORTED';state.error='Screen '+p.width+'x'+p.height+' with this Map Scroll needs a verified ECM route. No false PRG exported.';
     if(window.alert)window.alert('TEST408: '+state.error);
     return false;
