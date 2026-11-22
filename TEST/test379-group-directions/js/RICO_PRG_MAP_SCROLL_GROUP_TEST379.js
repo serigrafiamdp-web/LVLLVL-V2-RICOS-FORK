@@ -78,21 +78,21 @@ function dominantColor(layer,frame){
 function bytesLine(a){var s=[];for(var i=0;i<a.length;i++)s.push('$'+('0'+(a[i]&255).toString(16)).slice(-2));return '!byte '+s.join(',');}
 function emitBytes(out,a){for(var i=0;i<a.length;i+=16)out.push(bytesLine(Array.prototype.slice.call(a,i,i+16)));}
 function emitNumericTable(out,label,a){out.push(label);for(var i=0;i<a.length;i+=16)out.push(bytesLine(a.slice(i,i+16)));}
-function screenData(layer,frame){
+function screenData(layer,frame,offset){
   var out=new Uint8Array(1000),p=0;
   for(var y=0;y<25;y++)for(var x=0;x<40;x++){
     var t=0;
-    try{var c=layer.getCell({x:x,y:y,frame:frame});t=parseInt(c&&c.t,10);if(isNaN(t)||t<0||t>255)t=0;}catch(e){t=0;}
+    try{var c=layer.getCell({x:x+(offset||0),y:y,frame:frame});t=parseInt(c&&c.t,10);if(isNaN(t)||t<0||t>255)t=0;}catch(e){t=0;}
     out[p++]=t&255;
   }
   return out;
 }
 // TEST129: export original per-cell C64 foreground color, not the most common one.
-function colorData(layer,frame){
+function colorData(layer,frame,offset){
   var out=new Uint8Array(1000),p=0;
   for(var y=0;y<25;y++)for(var x=0;x<40;x++){
     var color=14;
-    try{var c=layer.getCell({x:x,y:y,frame:frame});color=colorIndex(c&&c.fc,14);}catch(e){}
+    try{var c=layer.getCell({x:x+(offset||0),y:y,frame:frame});color=colorIndex(c&&c.fc,14);}catch(e){}
     out[p++]=color;
   }
   return out;
@@ -272,8 +272,56 @@ function readGroup155(ts,frames,nativeAnimations){
 function hasGroups155(ts){
   try{var r=ts.getDocRecord(),v=r&&r.data&&r.data.ricoGroupAnimationsV1;return !!(v&&((v.bank1&&v.bank1.length)||(v.bank2&&v.bank2.length)));}catch(e){return false;}
 }
+
+function packNativeECM(layer,frames,b1,b2,offsets,animations,group){
+ if(animations.length||group)throw Error('ECM con Group/Character Animate requiere compositor integrado; no se exporta incorrectamente.');
+ var used=new Uint8Array(256),codeMap=new Int16Array(256),assigned=new Uint8Array(64),cells=[];
+ var i,f,x,y,cell,code,g,slot,pal,bg,screen;
+ for(i=0;i<256;i++)codeMap[i]=-1;
+ for(f=0;f<frames.length;f++){
+   var frameCells=[];cells.push(frameCells);
+   for(y=0;y<25;y++)for(x=0;x<40;x++){
+     cell=layer.getCell({frame:f,x:x+offsets[f],y:y})||{};
+     code=Number(cell.t);
+     if(!Number.isInteger(code)||code<0||code>255)throw Error('ECM: glifo inválido F'+(f+1)+' '+code);
+     if(layer.getScreenMode&&layer.getScreenMode()==='c64ecm')code&=63;
+     used[code]=1;frameCells.push({cell:cell,code:code});
+   }
+ }
+ var num=0;for(i=0;i<256;i++)if(used[i])num++;
+ if(num>64)throw Error('ECM: '+num+' caracteres usados, máximo 64');
+ for(i=0;i<64;i++)if(used[i]){codeMap[i]=i;assigned[i]=1;}
+ for(i=64;i<256;i++)if(used[i]){for(g=0;g<64&&assigned[g];g++);if(g>=64)throw Error('ECM: glyph slots exhausted.');codeMap[i]=g;assigned[g]=1;}
+ var out1=new Uint8Array(b1),out2=new Uint8Array(b2);
+ for(i=0;i<256;i++)if(used[i]&&codeMap[i]!==i)for(y=0;y<8;y++){
+   out1[8*codeMap[i]+y]=b1[8*i+y];out2[8*codeMap[i]+y]=b2[8*i+y];
+ }
+ var blank=-1;for(i=63;i>=0;i--)if(!assigned[i]){blank=i;break;}
+ if(blank<0)for(i=0;i<64;i++){var empty=true;for(y=0;y<8;y++)if(out1[8*i+y]||out2[8*i+y])empty=false;if(empty){blank=i;break;}}
+ if(blank<0)throw Error('ECM: no hay glifo vacío para transiciones de scroll.');
+ for(y=0;y<8;y++){out1[blank*8+y]=0;out2[blank*8+y]=0;}
+ for(f=0;f<frames.length;f++){
+   bg=frames[f].bg;pal=[bg];screen=new Uint8Array(1000);
+   for(i=0;i<1000;i++){
+     cell=cells[f][i].cell;
+     var raw=cell.bc,v=Number(raw);
+     if(raw===undefined||raw===null||raw===false||!Number.isInteger(v)||v<0||v>15)v=bg;
+     if(layer.getScreenMode&&layer.getScreenMode()==='c64ecm'&&Number(cell.t)>=64&&v>=0&&v<4&&layer.getC64ECMColor)v=Number(layer.getC64ECMColor(v,f));
+     slot=pal.indexOf(v);
+     if(slot<0){if(pal.length>=4)throw Error('ECM: frame '+(f+1)+' necesita más de 4 fondos.');slot=pal.length;pal.push(v);}
+     screen[i]=(codeMap[cells[f][i].code]&63)|(slot<<6);
+   }
+   while(pal.length<4)pal.push(bg);
+   frames[f].screen=screen;frames[f].ecmColors=pal;
+ }
+ for(i=1;i<4;i++){out1.set(out1.subarray(0,512),i*512);out2.set(out2.subarray(0,512),i*512);}
+ return{bank1:out1,bank2:out2,blank:blank};
+}
+
 function collect(self,args){
-  var ed=self.editor,fc=frameCount(ed),layer=ed.layers.getSelectedLayerObject(),ts=getTileSet(ed),frames=[],hasScroll=false;
+  var ed=self.editor,fc=frameCount(ed),layer=ed.layers.getSelectedLayerObject(),ts=getTileSet(ed),frames=[],hasScroll=false,offsets=[];
+  var wide=ed.graphic.getGridWidth()>40&&ed.graphic.getGridHeight()===25;
+  var ecm=(layer.getScreenMode&&layer.getScreenMode()==='c64ecm')||(args&&args.mode==='extended');
   var b2=getBank2(ts),bank1=charsetBytes(ts.tileData,ts.tileData),bank2=b2?charsetBytes(b2,ts.tileData):bank1;
   // TEST172: choose bank-aware extraction only for an active switch group.
   // Keep all non-switch projects byte-identical to TEST171.
@@ -289,23 +337,29 @@ function collect(self,args){
     var bg=0,br=0;try{bg=colorIndex(layer.getBackgroundColor(i),0);}catch(e){}
     try{br=colorIndex(layer.getBorderColor(i),bg);}catch(e){br=bg;}
     var bank=1;try{bank=parseInt(ed.graphic.frames[i].charsetBank,10)===2?2:1;}catch(e){}
-    var win=getWindowCfg(ed,i),wx=clamp(win&&win.x,0,39,0),wy=clamp(win&&win.y,0,24,0);
+    var win=getWindowCfg(ed,i),offset=wide?clamp(win&&win.x,0,ed.graphic.getGridWidth()-40,0):0;
+    offsets.push(offset);
+    var wx=wide?0:clamp(win&&win.x,0,39,0),wy=clamp(win&&win.y,0,24,0);
     var ww=clamp(win&&win.width,1,40-wx,40-wx),wh=clamp(win&&win.height,1,25-wy,25-wy);
-    var area=getScrollAreaCfg(ed,i),ax=clamp(area&&area.x,0,39,0),ay=clamp(area&&area.y,0,24,0);
-    var aw=clamp(area&&area.width,1,40-ax,40-ax),ah=clamp(area&&area.height,1,25-ay,25-ay);
+    var area=getScrollAreaCfg(ed,i),ax=wide?0:clamp(area&&area.x,0,39,0),ay=clamp(area&&area.y,0,24,0);
+    var aw=wide?40:clamp(area&&area.width,1,40-ax,40-ax),ah=clamp(area&&area.height,1,25-ay,25-ay);
     frames.push({
       type:type,typeCode:TYPE_CODE[type],duration:duration,
       ticks:clamp(c&&c.ticksPerStep,1,255,6),pixels:clamp(c&&c.pixelsPerStep,1,8,1),
-      bg:bg,border:br,fg:dominantColor(layer,i),bank:bank,screen:screenData(layer,i),colors:colorData(layer,i),
+      bg:bg,border:br,fg:dominantColor(layer,i),bank:bank,screen:screenData(layer,i,offset),colors:colorData(layer,i,offset),
       window:{x:wx,y:wy,width:ww,height:wh},
       scrollArea:{x:ax,y:ay,width:aw,height:ah}
     });
   }
   var group155=readGroup155(ts,frames,nativeAnimations);
   var group379=group155&&group155.external379||null;
-  var blankChar=chooseBlankChar(frames,bank1,bank2,nativeAnimations,group155?group155.ids:[]);
-  if(group379)group155=null; // The TEST186 worker has independent scheduling.
-  return {editor:ed,layer:layer,tileSet:ts,frames:frames,bank1:bank1,bank2:bank2,hasScroll:hasScroll,blankChar:blankChar,nativeAnimations:nativeAnimations,group155:group155,group379:group379};
+  var blankChar;
+  if(ecm){
+    var converted=packNativeECM(layer,frames,bank1,bank2,offsets,nativeAnimations,group155||group379);
+    bank1=converted.bank1;bank2=converted.bank2;blankChar=converted.blank;
+  }else blankChar=chooseBlankChar(frames,bank1,bank2,nativeAnimations,group155?group155.ids:[]);
+  if(group379)group155=null;
+  return {editor:ed,layer:layer,tileSet:ts,frames:frames,bank1:bank1,bank2:bank2,hasScroll:hasScroll,blankChar:blankChar,nativeAnimations:nativeAnimations,group155:group155,group379:group379,ecm:ecm};
 }
 function supports(self,args){
   var ed=self.editor;if(!ed)return false;
@@ -314,7 +368,14 @@ function supports(self,args){
   if(!l||!l.getType||l.getType()!=='grid')return false;
   var ts=getTileSet(ed);if(!ts||ts.getTileWidth()!=8||ts.getTileHeight()!=8)return false;
   var w=args&&args.gridWidth?parseInt(args.gridWidth,10):40,h=args&&args.gridHeight?parseInt(args.gridHeight,10):25;
-  if(w!==40||h!==25)return false;
+  if(w!==40||h!==25){
+ var valid=ed.graphic.getGridHeight()===25&&ed.graphic.getGridWidth()>40&&
+  l.getScreenMode&&l.getScreenMode()==='c64ecm'&&
+  ed.graphic.frames.every(function(f){var t=f&&f.ricoMapScrollV1&&f.ricoMapScrollV1.type||'';
+   return !t||t==='up'||t==='down'||t==='pingpong-up'||t==='pingpong-down'||
+    t==='move-up'||t==='move-down'||t==='movein-up'||t==='movein-down';});
+ if(!valid)return false;
+}
   var any=false,anyPing=false,anyMove=false;
   for(var i=0;i<fc;i++){var c=getCfg(ed,i),t=(c&&c.type)||'';if(t)any=true;if(t.indexOf('pingpong-')===0)anyPing=true;if(t.indexOf('move-')===0||t.indexOf('movein-')===0)anyMove=true;if(typeof TYPE_CODE[t]==='undefined')return false;}
   // TEST77: single-frame wrap scrolls must also use the modern Window + Scroll Area runtime.
@@ -450,10 +511,12 @@ function buildSource(d,options){
     fr0.screen && fr0.colors && fr0.screen.length===1000 && fr0.colors.length===1000 &&
     Array.prototype.every.call(fr0.screen,function(c){return c===fr0.screen[0];}) &&
     Array.prototype.every.call(fr0.colors,function(c){return c===fr0.colors[0];});
+  var bg2Ecm=[],bg3Ecm=[],bg4Ecm=[];
   var durations=[],durationLo=[],durationHi=[],types=[],ticks=[],px=[],bgs=[],borders=[],fgs=[],banks=[],ptrlo=[],ptrhi=[],windowWs=[],windowHs=[],windowOffLo=[],windowOffHi=[],maxXLo=[],maxXHi=[],maxYLo=[],maxYHi=[],guardRows=[],d011bases=[],d016bases=[],d016HorizontalBases=[];
   for(var i=0;i<f.length;i++){
     durations.push(f[i].duration);durationLo.push(f[i].duration&255);durationHi.push((f[i].duration>>8)&255);types.push(f[i].typeCode);ticks.push(f[i].ticks);px.push(f[i].pixels);
     bgs.push(f[i].bg);borders.push(f[i].border);fgs.push(f[i].fg);banks.push(f[i].bank===2?0x0e:0x0c);
+    if(d.ecm){bg2Ecm.push(f[i].ecmColors[1]);bg3Ecm.push(f[i].ecmColors[2]);bg4Ecm.push(f[i].ecmColors[3]);}
     var win=f[i].window||{x:0,y:0,width:40,height:25};
     var area=f[i].scrollArea||{x:0,y:0,width:40,height:25};
     var off=area.y*40+area.x,mx=area.width*8-1,my=area.height*8-1;
@@ -469,7 +532,7 @@ function buildSource(d,options){
     // (fine-Y = 0) exposes $3FFF idle-state graphics on the bottom lines.
     // Preserve $18 for real hardware Y-scroll and 24-row legacy geometry.
     // Never overwrite $3FFF: it is also byte 7 of glyph $FF in BANK 2.
-    d011bases.push(win.height<=24?0x10:(f[i].typeCode===0?0x1b:0x18));
+    d011bases.push((win.height<=24?0x10:(f[i].typeCode===0?0x1b:0x18))|(d.ecm?0x40:0));
     d016bases.push(win.width<=38?0x00:0x08);
     d016HorizontalBases.push(0x00);
     var a=0x4000+i*1000;ptrlo.push(a&255);ptrhi.push((a>>8)&255);
@@ -1343,6 +1406,12 @@ function buildSource(d,options){
   out.push(' ldx current_frame');
   out.push(' lda bg_table,x');
   out.push(' sta $d021');
+  if(d.ecm){
+    out.push(' ldx current_frame');
+    out.push(' lda bg2_ecm_table,x');out.push(' sta $d022');
+    out.push(' lda bg3_ecm_table,x');out.push(' sta $d023');
+    out.push(' lda bg4_ecm_table,x');out.push(' sta $d024');
+  }
   out.push(' lda border_table,x');
   out.push(' sta $d020');
   out.push(' jsr show_blank_stage');
@@ -1361,6 +1430,12 @@ function buildSource(d,options){
   out.push(' ldx current_frame');
   out.push(' lda bg_table,x');
   out.push(' sta $d021');
+  if(d.ecm){
+    out.push(' ldx current_frame');
+    out.push(' lda bg2_ecm_table,x');out.push(' sta $d022');
+    out.push(' lda bg3_ecm_table,x');out.push(' sta $d023');
+    out.push(' lda bg4_ecm_table,x');out.push(' sta $d024');
+  }
   out.push(' lda border_table,x');
   out.push(' sta $d020');
   out.push(' lda fg_table,x');
@@ -1497,6 +1572,12 @@ function buildSource(d,options){
   out.push(' ldx current_frame');
   out.push(' lda bg_table,x');
   out.push(' sta $d021');
+  if(d.ecm){
+    out.push(' ldx current_frame');
+    out.push(' lda bg2_ecm_table,x');out.push(' sta $d022');
+    out.push(' lda bg3_ecm_table,x');out.push(' sta $d023');
+    out.push(' lda bg4_ecm_table,x');out.push(' sta $d024');
+  }
   out.push(' lda border_table,x');
   out.push(' sta $d020');
   out.push(' lda pending_fg');
@@ -2965,6 +3046,7 @@ function buildSource(d,options){
   emitNumericTable(out,'ticks_table',ticks);
   emitNumericTable(out,'pixels_table',px);
   emitNumericTable(out,'bg_table',bgs);
+  if(d.ecm){emitNumericTable(out,'bg2_ecm_table',bg2Ecm);emitNumericTable(out,'bg3_ecm_table',bg3Ecm);emitNumericTable(out,'bg4_ecm_table',bg4Ecm);}
   emitNumericTable(out,'border_table',borders);
   emitNumericTable(out,'fg_table',fgs);
   emitNumericTable(out,'bank_table',banks);
