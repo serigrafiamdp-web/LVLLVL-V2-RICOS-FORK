@@ -184,7 +184,24 @@ function install(){
  var previous=ToPRGAdv.prototype.createPRG;
  ToPRGAdv.prototype.createPRG=function(args){
   var profile=identify(this,args||{});
-  if(!profile)return previous.apply(this,arguments);
+  if(!profile){
+    var g=this&&this.editor&&this.editor.graphic,
+        fs=g&&g.frames||[];
+    // A copy of NINE OK may have been switched to an unsupported editor
+    // screen mode. Report that explicitly instead of silently exporting
+    // another 2-colour PRG from the older routes.
+    if(g&&g.getGridWidth&&g.getGridHeight&&
+       g.getGridWidth()===52&&g.getGridHeight()===25&&fs.length===11&&
+       fs.slice(0,10).every(function(f){return !f.ricoMapScrollV1||!f.ricoMapScrollV1.type;})&&
+       fs[10]&&fs[10].ricoMapScrollV1&&
+       (fs[10].ricoMapScrollV1.type==='right'||fs[10].ricoMapScrollV1.type==='left')){
+      state.phase='UNSUPPORTED VIDEO MODE';
+      state.lastError='This project matches NINE OK layout, but the Grid layer is not C64 Standard or C64 ECM. No monochrome PRG was exported.';
+      if(window.alert)window.alert('TEST400 ECM Export: '+state.lastError);
+      return false;
+    }
+    return previous.apply(this,arguments);
+  }
   if(sidActive(args))return previous.apply(this,arguments);
   // This project's intention is full colour; ignore the legacy
   // PRG dialog's Standard/Multicolor/Monochrome setting for this exact
