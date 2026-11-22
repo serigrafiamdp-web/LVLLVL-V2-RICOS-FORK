@@ -89,6 +89,13 @@ function analyze(profile){
  if(!tiles||tiles.length<64||ts.getTileWidth&&ts.getTileWidth()!==8||
   ts.getTileHeight&&ts.getTileHeight()!==8)
   throw Error('The current Tile Set must be 8x8 with 64 available glyphs.');
+ // Group Animate is not verified in this ECM incremental renderer.
+ // Avoid silently omitting an enabled effect or exporting monochrome.
+ var record=ts.getDocRecord&&ts.getDocRecord(),settings=record&&record.data||{},
+     groups=settings.ricoGroupAnimationsV1||{};
+ if(Object.keys(groups).some(function(key){
+    return Array.isArray(groups[key])&&groups[key].length>0;}))
+  throw Error('TEST406: ECM + Group Animate needs a separate combined renderer. No incorrect PRG exported.');
  var bg=frameBg(layer,0),allBG={},glyphs={},fg={};
  if(!Number.isInteger(bg)||bg<0||bg>15)throw Error('Invalid C64 global background.');
  for(var n=0;n<fs.length;n++){
