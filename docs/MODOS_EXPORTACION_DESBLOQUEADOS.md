@@ -20,13 +20,13 @@
 | **397** | Vista de scroll con **41 columnas** rechazaba Window C64 exportable | Se crea Window virtual **40×25** manteniendo área de fuente y centrado | Componente usado en el PASS de NINE OK; no se declara PASS independiente de todas las direcciones |
 | **398–401** | Primeras reparaciones de **11 frames + horizontal + cuatro fondos ECM** | Sin PASS; TEST401 además bloqueó erróneamente por falso SID | Versiones sustituidas; conservar como historia de diagnóstico |
 | **402** | **11 frames**, diez estáticas y última con scroll horizontal, fondos **6/12/14/15**, editor C64 Standard convertido a ECM **solo al exportar** | **PASS del usuario (NINE OK)**; nombre del PRG `RICO_TEST402_ECM_11FRAMES.prg` | Screen 52×25, Window exportada 40×25, BANK1, hasta 64 glifos, sin SID en este caso. [Ficha técnica](../TEST/test402-ecm-no-false-sid/README.md) |
-| **403** | **Export → PRG → Frames Ping Pong:** opción original ignorada por schedulers de multiframe RICO | **Integrado: pruebas JS/ASM PASS; pendiente VICE** | TEST205/206/402 horizontales y TEST355 Group-only compatible. No cambia Loop ni TEST402 PASS. [Ficha técnica](../TEST/test403-export-prg-frames-pingpong/README.md) |
+| **403** | **Export → PRG → Frames Ping Pong:** opción original ignorada por schedulers de multiframe RICO | **PASS comunicado por el usuario** para TEST403; pruebas JS/ASM anteriores también PASS | TEST205/206/402 horizontales y TEST355 Group-only compatibles en código. No se especificó qué combinación concreta aprobó; sin PASS separado por motor, SID o ECM. [Ficha técnica](../TEST/test403-export-prg-frames-pingpong/README.md) |
 
 ## TEST403: Ping Pong del orden de frames del PRG
 
-La UI original crea `args.entries` para el ciclo de ida y vuelta, pero los motores PRG nuevos TEST205/206/402 y TEST355 usan tablas y planificadores propios que no consumen ese patrón. **TEST403 conecta la inversión de dirección del índice de frame**, con el mismo mapa/color/duración y sin cambiar los motores existentes. Es una mejora **integrada sin PASS de VICE**. Los exportadores estáticos TEST350/352 usan deltas que dependen del sentido; no basta invertir un índice: deben generar cambios inversos antes de declararlos compatibles.
+La UI original crea `args.entries` para el ciclo de ida y vuelta, pero los motores PRG nuevos TEST205/206/402 y TEST355 usan tablas y planificadores propios que no consumen ese patrón. **TEST403 conecta la inversión de dirección del índice de frame**, con el mismo mapa/color/duración y sin cambiar los motores existentes. Tras su publicación, el usuario informó **PASS de TEST403**. El entorno de ejecución y el proyecto exacto no se especificaron; **no equivale a un PASS individual por cada motor o configuración**. Los exportadores estáticos TEST350/352 usan deltas que dependen del sentido; no basta invertir un índice: deben generar cambios inversos antes de declararlos compatibles.
 
-[Informe TEST403](../TEST/test403-export-prg-frames-pingpong/README.md).
+[Informe TEST403](../TEST/test403-export-prg-frames-pingpong/README.md) · [Checkpoint TEST403 PASS](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test403-export-prg-frames-pingpong-pass-2026-11-21).
 
 ## TEST402: qué se desbloqueó realmente
 
