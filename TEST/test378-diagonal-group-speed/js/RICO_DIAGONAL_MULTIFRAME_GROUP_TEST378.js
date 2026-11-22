@@ -108,7 +108,7 @@ function collect(self){
  if(sid&&sid.enabled)throw Error('TEST342: SID activo; integración del player en esta ruta de múltiples diagonales pendiente. No se exporta audio omitido.');
  if(g.all.length>1)throw Error('Multiple independent Group Animate clocks require a separate scheduler; no groups were discarded.');
  var mode=g.layer&&g.layer.getScreenMode&&g.layer.getScreenMode();
- if(/bitmap|ecm/i.test(String(mode)))throw Error('TEST342: modo '+mode+' requiere su exportador propio; esta prueba es de mapa de caracteres.');
+ if(/bitmap/i.test(String(mode)))throw Error('TEST342: bitmap no usa este motor de caracteres.');
  var bank2=g.store&&g.store.ricoCharsetBank2&&g.store.ricoCharsetBank2.tileData;
  var all=[g.ts.tileData,bank2].filter(Boolean);
  if(all.some(function(tiles){return tiles.some(function(t){var p=t&&t.props&&t.props.animated;return p&&p!=='none';});}))
@@ -157,6 +157,67 @@ function collect(self){
  return {frames:frames,entry:entry,maxHeight:maxHeight,bytesPerBank:offset,fastRows378:fastRows378};
 }
 function table(name,values){return name+'\n'+bytes(values);}
+
+function encodeDiagonalECM(self,plan){
+ var ed=self.editor,l=ed.layers.getSelectedLayerObject(),fs=ed.graphic.frames,
+     used=new Uint8Array(256),slots=new Int16Array(256),physical=new Uint8Array(64),
+     records=[],i,f,x,y,c,id,slot,palette;
+ for(i=0;i<256;i++)slots[i]=-1;
+ if(fs.some(function(fr){return Number(fr.charsetBank||1)===2;}))
+   throw Error('ECM: BANK2 diagonal requiere compositor combinado.');
+ for(f=0;f<fs.length;f++){
+   var frame=plan.frames[f],fr=fs[f],w=fr.ricoWindowDimensionV1||{x:0,y:0},
+       rect=isStill(fr)?{x:w.x,y:w.y,width:40,height:25}:(fr.ricoScrollAreaV1||w),
+       item=[];
+   if(!Number.isInteger(rect.x)||!Number.isInteger(rect.y)||
+      rect.width!==frame.areaWidth||rect.height!==frame.areaHeight||
+      frame.rowStride<frame.areaWidth)
+      throw Error('ECM: geometría diagonal inconsistente en frame '+(f+1));
+   for(y=0;y<frame.areaHeight;y++)for(x=0;x<frame.rowStride;x++){
+     c=l.getCell({frame:f,x:rect.x+(x%frame.areaWidth),y:rect.y+y})||{};
+     id=Number(c.t);
+     if(!Number.isInteger(id)||id<0||id>255)throw Error('ECM: glifo fuera de rango en frame '+(f+1));
+     if(l.getScreenMode&&l.getScreenMode()==='c64ecm')id&=63;
+     used[id]=1;item.push({cell:c,glyph:id});
+   }
+   if(item.length!==frame.map.length)throw Error('ECM: mapa diagonal incompleto en frame '+(f+1));
+   records.push(item);
+ }
+ var n=0;for(i=0;i<256;i++)if(used[i])n++;
+ if(n>64)throw Error('ECM: '+n+' glifos, máximo 64.');
+ for(i=0;i<64;i++)if(used[i]){physical[i]=1;slots[i]=i;}
+ for(i=64;i<256;i++)if(used[i]){
+   for(slot=0;slot<64&&physical[slot];slot++);
+   if(slot>=64)throw Error('ECM: sin posiciones físicas libres.');
+   slots[i]=slot;physical[slot]=1;
+ }
+ var original=plan.frames[0].bank1,other=plan.frames[0].bank2;
+ var b1=new Uint8Array(original),b2=new Uint8Array(other);
+ for(i=64;i<256;i++)if(used[i])for(y=0;y<8;y++){
+   b1[slots[i]*8+y]=original[i*8+y];b2[slots[i]*8+y]=other[i*8+y];
+ }
+ var palettes=[];
+ for(f=0;f<plan.frames.length;f++){
+   var data=plan.frames[f],raw=records[f],bg=Number(l.getBackgroundColor(f));
+   if(!Number.isInteger(bg)||bg<0||bg>15)throw Error('ECM: fondo de frame inválido.');
+   palette=[bg];
+   for(i=0;i<raw.length;i++){
+     c=raw[i].cell;var value=c.bc,color=Number(value);
+     if(value===undefined||value===null||value===false||!Number.isInteger(color)||color<0||color>15)color=bg;
+     if(l.getScreenMode&&l.getScreenMode()==='c64ecm'&&Number(c.t)>=64&&color<4&&l.getC64ECMColor)
+       color=Number(l.getC64ECMColor(color,f));
+     slot=palette.indexOf(color);
+     if(slot<0){if(palette.length>=4)throw Error('ECM: frame '+(f+1)+' supera cuatro fondos.');slot=palette.length;palette.push(color);}
+     data.map[i]=(slots[raw[i].glyph]&63)|(slot<<6);
+   }
+   while(palette.length<4)palette.push(bg);
+   data.bg=palette[0];palettes.push(palette);
+ }
+ for(var q=1;q<4;q++){b1.set(b1.subarray(0,512),q*512);b2.set(b2.subarray(0,512),q*512);}
+ for(f=0;f<plan.frames.length;f++){plan.frames[f].bank1=b1;plan.frames[f].bank2=b2;}
+ plan.ecmPalettes=palettes;return plan;
+}
+
 function metadata(plan){
  var fs=plan.frames,en=plan.entry;
  var defs=[
@@ -184,9 +245,14 @@ function metadata(plan){
  ['frame342_border',function(f){return f.border;}],
  ['frame342_edge',function(f){return f.edgeMask?0:8;}]
  ];
+ if(plan.ecmPalettes){
+  for(var e=1;e<4;e++)(function(j){
+    defs.push(['frame342_ecmbg'+j,function(f,i){return plan.ecmPalettes[i][j];}]);
+  })(e);
+ }
  return defs.map(function(def){return table(def[0],fs.map(function(f,i){return def[1](f,i);}));}).join('\n');
 }
-function runtime(frameCount){
+function runtime(frameCount,ecm){
  var a=[
  'frame342_load',
  ' ldx f342_index',
@@ -253,6 +319,14 @@ function runtime(frameCount){
  ' lda #$00',' sta f342_switching',
  'frame342_commit_done',' rts'
  ];
+ if(ecm){
+   var at=a.indexOf(' lda f342_bg');
+   if(at<0||a[at+1]!==' sta $d021')throw Error('ECM: runtime frame background missing.');
+   a.splice(at+2,0,' ldx f342_index',
+     ' lda frame342_ecmbg1,x',' sta $d022',
+     ' lda frame342_ecmbg2,x',' sta $d023',
+     ' lda frame342_ecmbg3,x',' sta $d024');
+ }
  return a.join('\n');
 }
 function planStep(){
@@ -332,6 +406,14 @@ function fastRenderer378(){
 
 function build(plan){
  var d=plan.frames[0],src=M.build(d),fs=plan.frames;
+ if(plan.ecmPalettes){
+   var pal=plan.ecmPalettes[0],needle=' sta $d021\n';
+   if(src.split(needle).length!==2)throw Error('ECM: first-frame VIC background initializer not found.');
+   src=src.replace(needle,needle+
+     ' lda #'+byte(pal[1])+'\n sta $d022\n'+
+     ' lda #'+byte(pal[2])+'\n sta $d023\n'+
+     ' lda #'+byte(pal[3])+'\n sta $d024\n');
+ }
  var zp=[
  'f342_index=$29','f342_pending=$2a','f342_switching=$2b',
  'f342_durlo=$2c','f342_durhi=$2d','f342_pixels=$2e',
@@ -363,13 +445,13 @@ function build(plan){
  src=once(src,' inc row_id\n lda row_id\n cmp #'+byte(d.areaHeight),
   ' inc row_id\n lda row_id\n cmp f342_height','alto variable');
  src=once(src,'apply_fine\n lda fine_x\n and #$07\n ora #'+byte(d.edgeMask?0:8)+'\n sta $d016\n lda fine_y\n and #$07\n ora #'+byte(d.edgeMask?0x10:0x18)+'\n sta $d011\n rts',
-  'apply_fine\n lda fine_x\n and #$07\n ora f342_edge\n sta $d016\n lda fine_y\n and #$07\n ora #$10\n ora f342_edge\n sta $d011\n rts','mask frame');
+  'apply_fine\n lda fine_x\n and #$07\n ora f342_edge\n sta $d016\n lda fine_y\n and #$07\n ora #'+byte(plan.ecmPalettes?0x50:0x10)+'\n ora f342_edge\n sta $d011\n rts','mask frame');
  if(plan.fastRows378){
   src=segment(src,'\nrender_to_dst\n','\ncommit_colors199\n',
     '\n'+fastRenderer378()+'\n','padded-row fast compositor');
  }
  var zeros=new Array(plan.maxHeight).fill(0);
- var extra=runtime(fs.length)+'\n'+metadata(plan)+'\n'+[
+ var extra=runtime(fs.length,!!plan.ecmPalettes)+'\n'+metadata(plan)+'\n'+[
   table('world_rows_lo',zeros),table('world_rows_hi',zeros),
   table('color_rows_lo',zeros),table('color_rows_hi',zeros)
  ].join('\n')+'\n';
@@ -409,7 +491,7 @@ function candidate(self,args){
  if(fs.length<2)return false;
  var layer=ed&&ed.layers&&ed.layers.getSelectedLayerObject&&ed.layers.getSelectedLayerObject();
  var mode=layer&&layer.getScreenMode&&layer.getScreenMode();
- if(mode!=='textmode'&&mode!=='standard'&&mode!=='text')return false;
+ if(mode!=='textmode'&&mode!=='standard'&&mode!=='text'&&mode!=='c64ecm')return false;
  if(!fs.some(function(f){return !isStill(f)&&!!dirs[f.ricoMapScrollV1.type];}))return false;
  if(!fs.every(function(f){return isStill(f)||!!dirs[f.ricoMapScrollV1.type];}))return false;
  // Preserve TEST354 handling of 40x25 output from a narrower scroll area.
@@ -429,7 +511,10 @@ ToPRGAdv.prototype.createPRG=function(args){
  }
  try{
   audit.last='BUILDING';audit.lastRoute='TEST378 diagonal multiframe + Group (padded rows when safe)';audit.lastError=null;
-  var data=collect(this),src=build(data),prg=assemble(this,src);
+  var data=collect(this);
+  var layer=this.editor.layers.getSelectedLayerObject();
+  if(layer.getScreenMode&&layer.getScreenMode()==='c64ecm')data=encodeDiagonalECM(this,data);
+  var src=build(data),prg=assemble(this,src);
   this.prg=prg;
   audit.lastPlan={frameCount:data.frames.length,bytesPerBank:data.bytesPerBank,fastRows378:!!data.fastRows378,
    directions:data.frames.map(function(f){return f.still?'STILL':f.direction;}),
