@@ -1,6 +1,6 @@
 # TEST408 — Reparación real del enrutamiento Map Scroll + ECM
 
-**Estado:** PRG exportados y descarga comprobada con el ensamblador real de LVLLVL para proyectos sintéticos que reproducen Screen **52×25 / 11 frames / ventana X=6**. **VICE pendiente**. Fecha: 21/11/2026, Argentina.
+**Estado:** PRG exportados y descarga comprobada con el ensamblador real de LVLLVL para proyectos sintéticos que reproducen Screen **52×25 / 11 frames / ventana X=6**. **El usuario confirmó movimiento en VICE para Up/Down y diagonal**, pero indicó que se ve lento y entrecortado. **Rendimiento FAIL**. Fecha: 21/11/2026, Argentina.
 
 **Editor TEST408:** https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/TEST/test408-ecm-router-real-projects/
 
@@ -63,3 +63,7 @@ No se generaron archivos de velocidades alternativas. Los proyectos reales del u
 - TEST402 y TEST403 PASS: fuentes previas intactas.
 - TEST407 original quedó **FAIL en conexión de rutas** (Up/Down/diagonal no generaban PRG en los proyectos del usuario); este test lo corrige.
 - No se carga TEST408 desde `gh-pages/index.html` (producción). Solo en las páginas de prueba TEST407/TEST408.
+
+## Resultado del usuario y siguiente motor
+
+El usuario confirmó que **Up, Down y diagonal ya se desplazan en VICE**, pero el movimiento sigue **lento y entrecortado**. Se preparó la optimización experimental [TEST409](../test409-ecm-incremental-map/README.md), sin modificar esta versión ni el checkpoint TEST406 PASS. TEST408 no queda aprobado en rendimiento.
