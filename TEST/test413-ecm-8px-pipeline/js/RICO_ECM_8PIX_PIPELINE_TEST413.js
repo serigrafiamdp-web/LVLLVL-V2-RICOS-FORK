@@ -52,6 +52,10 @@ function vertical(source,p){
  'fast413_legacy_nonzero\n dec step_counter\n beq fast413_legacy_step\n jmp frame_tick_done\n'+
  'fast413_legacy_step';
  source=once(source,old,wrapped,'existing TEST379 frame_tick_scroll');
+ source=once(source,
+  ' lda transition_ready\n beq frame_tick_done',
+  ' lda transition_ready\n bne fast413_transition_go\n jmp frame_tick_done\nfast413_transition_go',
+  'long frame transition branch after 8px path expansion');
  var driver=[
  'fast413_coarse_irq',
  ' dec step_counter',
