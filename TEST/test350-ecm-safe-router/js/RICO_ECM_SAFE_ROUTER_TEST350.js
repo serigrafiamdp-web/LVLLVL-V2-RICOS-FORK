@@ -547,30 +547,42 @@ function build412(p){
  table('borders',fs.map(function(f){return f.border;}));
  table('dura_lo',fs.map(function(f){return f.dur&255;}));
  table('dura_hi',fs.map(function(f){return f.dur>>8;}));
- emit('ptrlo','!byte '+fs.map(function(f,i){return '<delta_'+i;}).join(','),
-      'ptrhi','!byte '+fs.map(function(f,i){return '>delta_'+i;}).join(','));
+ // Build the frame-delta bytecode first to compute absolute addresses.
+ // The in-editor assembler does not resolve forward '<delta_0'/'>' inside
+ // !byte directives, although those labels can be used in instructions.
+ // Emit numeric pointer tables from deterministic 6510 instruction sizes.
+ var deltaBlocks=[],deltaPointers=[],pc=0x4800;
+ fs.forEach(function(f,i){
+   var block=[],length=0;
+   [{addr:0x400,old:fs[(i+N-1)%N].screen,now:f.screen},
+    {addr:0xd800,old:fs[(i+N-1)%N].colors,now:f.colors}].forEach(function(b){
+      var groups=Object.create(null);
+      for(var j=0;j<1000;j++)if(b.old[j]!==b.now[j]){
+        var key=String(b.now[j]);if(!groups[key])groups[key]=[];
+        groups[key].push(b.addr+j);writes++;
+      }
+      Object.keys(groups).map(Number).sort(function(a,b){return a-b;}).forEach(function(v){
+        block.push(' lda #'+H(v));length+=2;
+        groups[v].forEach(function(addr){block.push(' sta '+A(addr));length+=3;});
+      });
+   });
+   block.push(' rts');length++;
+   deltaPointers.push(pc);
+   deltaBlocks.push(block);
+   pc+=length;bytes+=length;
+ });
+ if(pc>=0xc000)throw Error('ECM: RAM insuficiente para '+bytes+' bytes de cambios.');
+ table('ptrlo',deltaPointers.map(function(address){return address&255;}));
+ table('ptrhi',deltaPointers.map(function(address){return address>>>8;}));
  emit('*=$3800');table('chars',p.charset);
  emit('*=$4000');table('screen0',fs[0].screen.concat(Array(24).fill(0)));
  emit('*=$4400');table('color0',fs[0].colors.concat(Array(24).fill(0)));
  emit('*=$4800');
- fs.forEach(function(f,i){
+ deltaBlocks.forEach(function(block,i){
    emit('delta_'+i);
-   [{addr:0x400,old:fs[(i+N-1)%N].screen,now:f.screen},
-    {addr:0xd800,old:fs[(i+N-1)%N].colors,now:f.colors}].forEach(function(b){
-      var groups={};
-      for(var j=0;j<1000;j++)if(b.old[j]!==b.now[j]){
-        var key=b.now[j];if(!groups[key])groups[key]=[];
-        groups[key].push(b.addr+j);writes++;
-      }
-      Object.keys(groups).map(Number).sort(function(a,b){return a-b;}).forEach(function(v){
-        emit(' lda #'+H(v));bytes+=2;
-        groups[v].forEach(function(addr){emit(' sta '+A(addr));bytes+=3;});
-      });
-   });
-   emit(' rts');bytes++;
+   for(var j=0;j<block.length;j++)emit(block[j]);
  });
- if(0x4800+bytes>=0xc000)throw Error('ECM: RAM insuficiente para '+bytes+' bytes de cambios.');
- return {asm:a.join('\n')+'\n',patchBytes:bytes,writes:writes};
+ return {asm:a.join('\n')+'\n',patchBytes:bytes,writes:writes,deltaAddresses:deltaPointers};
 }
 function export412(self,args){
  if(args&&(args.sidData||args.musicData||args.music==='sid'))
