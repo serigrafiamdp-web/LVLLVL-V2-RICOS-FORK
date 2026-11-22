@@ -367,8 +367,10 @@ function collect412(self){
  // table for all visible frames. 93 can be a blank tile equivalent to 0;
  // blindly masking 93 & 63 would instead display the artwork of glyph 29.
  var usedIDs=Object.create(null),idList=[],byBitmap=Object.create(null),
+     variantsNeeded=Object.create(null),variantSlots=Object.create(null),
+     variantPixels=Object.create(null),slotPixels=new Array(64),
      mapping=new Int16Array(ts.tileData.length),assigned=new Uint8Array(64),
-     tilesForSlot=new Int16Array(64),aliased=0,relocated=0,uniqueShapes=0;
+     tilesForSlot=new Int16Array(64),aliased=0,relocated=0,uniqueShapes=0,transformedShapes=0;
  mapping.fill(-1);tilesForSlot.fill(-1);
  function viewport412(fr){
    var win=fr.ricoWindowDimensionV1||{},ox=Number(win.x),oy=Number(win.y),
@@ -387,6 +389,16 @@ function collect412(self){
      if(!Number.isInteger(id)||id<0||id>=ts.tileData.length)
        throw Error('ECM: índice '+id+' fuera del tileset en frame '+(scan+1)+' X'+(vp.x+rx)+' Y'+(vp.y+ry));
      if(!usedIDs[id]){usedIDs[id]=true;idList.push(id);}
+     // LVLLVL stores flips per CELL, not in the shared tile bitmap.
+     // ECM hardware has no per-cell mirror bit; allocate a physical glyph
+     // for each unique transformed bitmap only when needed.
+     var fh=Number(source.fh)||0,fv=Number(source.fv)||0,rz=Number(source.rz)||0;
+     if(rz)throw Error('ECM: rotación de celda no soportada en frame '+(scan+1)+
+                      ' X'+(vp.x+rx)+' Y'+(vp.y+ry)+'.');
+     if(fh||fv){
+       var variantKey=id+':'+(fh?1:0)+':'+(fv?1:0);
+       variantsNeeded[variantKey]={id:id,fh:!!fh,fv:!!fv};
+     }
    }
  }
  idList.sort(function(a,b){return (a<64?0:1)-(b<64?0:1)||a-b;});
@@ -406,12 +418,38 @@ function collect412(self){
    if(slot<0)for(var candidate=0;candidate<64;candidate++)if(!assigned[candidate]){slot=candidate;break;}
    if(slot<0)throw Error('ECM: no queda espacio físico para el glifo '+sourceID);
    assigned[slot]=1;tilesForSlot[slot]=sourceID;mapping[sourceID]=slot;
+   slotPixels[slot]=px;
    byBitmap[signature]=slot;uniqueShapes++;
    if(slot!==sourceID)relocated++;
  }
+ // Keep original glyphs in their established slots; put mirrored variants
+ // into unused slots. Identical mirrored shapes can share an existing slot.
+ Object.keys(variantsNeeded).sort().forEach(function(key){
+   var v=variantsNeeded[key],px=ts.tileData[v.id].data[0],transformed=new Array(64);
+   for(var row=0;row<8;row++)for(var col=0;col<8;col++){
+     var srcX=v.fh?7-col:col,srcY=v.fv?7-row:row;
+     transformed[row*8+col]=px[srcY*8+srcX]?1:0;
+   }
+   var signature=transformed.join(''),slot;
+   if(Object.prototype.hasOwnProperty.call(byBitmap,signature)){
+     slot=byBitmap[signature];
+   }else {
+     if(uniqueShapes>=64)
+       throw Error('ECM: las formas espejadas necesitan '+(uniqueShapes+1)+
+         ' caracteres distintos; máximo 64 por banco, sin borrar detalles.');
+     slot=-1;
+     for(var phys=0;phys<64;phys++)if(!assigned[phys]){slot=phys;break;}
+     if(slot<0)throw Error('ECM: sin posición física para glifo espejado '+v.id);
+     assigned[slot]=1;slotPixels[slot]=transformed;
+     byBitmap[signature]=slot;uniqueShapes++;transformedShapes++;
+   }
+   variantSlots[key]=slot;
+   variantPixels[key]=transformed;
+ });
  for(var i=0;i<64;i++){
    var sourceIndex=tilesForSlot[i]>=0?tilesForSlot[i]:i,
-       bitmap=ts.tileData[sourceIndex]&&ts.tileData[sourceIndex].data&&ts.tileData[sourceIndex].data[0];
+       bitmap=slotPixels[i]||
+         (ts.tileData[sourceIndex]&&ts.tileData[sourceIndex].data&&ts.tileData[sourceIndex].data[0]);
    if(!bitmap||bitmap.length!==64)throw Error('ECM: banco de 64 glifos incompleto, posición '+i);
    var filled=0;
    for(var y=0;y<8;y++){
@@ -440,7 +478,13 @@ function collect412(self){
         id=Number(c.t),fg=Number(c.fc),bc=Number(c.bc);
     if(!Number.isInteger(id)||id<0||id>=mapping.length||mapping[id]<0)
       throw Error('ECM: glifo '+id+' sin remapeo en frame '+(f+1)+' X'+(ox+col)+' Y'+(oy+row));
-    var physicalID=mapping[id];
+    var flipH=!!Number(c.fh),flipV=!!Number(c.fv),rotate=Number(c.rz)||0;
+    if(rotate)throw Error('ECM: rotación no soportada en frame '+(f+1)+' X'+(ox+col)+' Y'+(oy+row));
+    var variantKey=(flipH||flipV)?id+':'+(flipH?1:0)+':'+(flipV?1:0):null;
+    var physicalID=variantKey?variantSlots[variantKey]:mapping[id];
+    if(!Number.isInteger(physicalID)||physicalID<0||physicalID>63)
+      throw Error('ECM: falta glifo físico para la transformación en frame '+(f+1));
+    var expectedBitmap=variantKey?variantPixels[variantKey]:ts.tileData[id].data[0];
     if(c.bc===undefined||c.bc===null||bc<0)bc=bg;
     if(!Number.isInteger(bc)||bc<0||bc>15||!Number.isInteger(fg)||fg<0||fg>15)
       throw Error('ECM: color de celda inválido en frame '+(f+1));
@@ -450,7 +494,7 @@ function collect412(self){
     var kind=glyphTypes[physicalID],sourceFg=fg,sourceBg=bc;
     if(kind==='empty')fg=0;
     if(kind==='solid')bc=bg;
-    cells.push([physicalID,fg,bc,sourceFg,sourceBg]);need.add(bc);
+    cells.push([physicalID,fg,bc,sourceFg,sourceBg,expectedBitmap]);need.add(bc);
   }
   if(need.size>4)throw Error('ECM: frame '+(f+1)+' usa '+need.size+
     ' fondos ('+Array.from(need).join(',')+'); máximo cuatro.');
@@ -474,7 +518,8 @@ function collect412(self){
       var pixels=glyphs[glyph*8+row];
       for(var col=0;col<8;col++){
         var ink=(pixels&(128>>col))!==0,
-            expected=ink?c[3]:c[4],
+            sourceInk=!!c[5][row*8+col],
+            expected=sourceInk?c[3]:c[4],
             encoded=ink?c[1]:bgFromReg;
         if(expected!==encoded)
           throw Error('ECM: diferencia real de color en frame '+(f+1)+
@@ -489,6 +534,7 @@ function collect412(self){
  }
  return {frames:out,charset:glyphs,
   remap:{usedEditorIndices:idList.length,physicalGlyphs:uniqueShapes,aliases:aliased,relocations:relocated,
+         flippedVariants:Object.keys(variantsNeeded).length,newFlippedGlyphs:transformedShapes,
          highIndices:idList.filter(function(id){return id>=64;}).map(function(id){return {source:id,target:mapping[id]};})},
   frameViewports:fs.map(function(f){
    var win=f.ricoWindowDimensionV1||{},x=Number(win.x),y=Number(win.y),
