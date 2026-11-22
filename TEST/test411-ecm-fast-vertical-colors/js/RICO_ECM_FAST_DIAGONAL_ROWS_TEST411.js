@@ -13,13 +13,13 @@ var state={version:'411D',status:'READY',attempts:0,patched:0,delegated:0,
  last:null,error:null};
 function isCandidate(self){
  var rt=window.RICO_TEST408_ECM_ROUTE,profile=rt&&rt.baseline&&rt.baseline(self);
- if(!rt||!profile||!rt.diagonalBridge(profile)||profile.fs.length!==11||
+ if(!rt||!profile||!rt.diagonalBridge(profile)||(profile.fs.length<2||profile.fs.length>11)||
   profile.width!==52||profile.height!==25||profile.mode!=='c64ecm')return null;
  if(profile.types.slice(0,-1).some(function(t){return !!t;}))return null;
- var last=profile.types[10];
+ var last=profile.types[profile.fs.length-1];
  if(!/^diag-(up|down)-(left|right)$/.test(last))return null;
  if(profile.fs.some(function(f){return Number(f.charsetBank||1)!==1;}))return null;
- var rect=profile.fs[10].ricoScrollAreaV1||{};
+ var rect=profile.fs[profile.fs.length-1].ricoScrollAreaV1||{};
  if(rect.width!==48||rect.height!==25||rect.x!==0||rect.y!==0)return null;
  var still=profile.fs.slice(0,-1);
  if(still.some(function(f){
@@ -29,21 +29,21 @@ function isCandidate(self){
  return profile;
 }
 function pad(plan){
- if(!plan||plan.fastRows378||!plan.frames||plan.frames.length!==11)return null;
- var fs=plan.frames;
+ if(!plan||plan.fastRows378||!plan.frames||plan.frames.length<2||plan.frames.length>11)return null;
+ var fs=plan.frames,last=fs.length-1;
  if(fs.some(function(f,i){
   return !f||f.group||f.bank!==1||f.areaHeight!==25||
-   f.areaWidth!==(i===10?48:40)||f.rowStride!==f.areaWidth||
+   f.areaWidth!==(i===last?48:40)||f.rowStride!==f.areaWidth||
    f.map.length!==f.areaWidth*f.areaHeight||
    f.colors.length!==f.map.length;
  }))return null;
  // Only last moving frame needs column wrap padding. The initial 10 still
  // frames have cameraX=0 and 40 source columns; contiguous read is safe.
- for(var i=0;i<10;i++){
+ for(var i=0;i<last;i++){
   if(!fs[i].still||fs[i].cameraX!==0||fs[i].cameraY!==0)return null;
  }
- if(fs[10].still)return null;
- var d=fs[10],w=d.areaWidth,repeat=39,nextMap=[],nextColors=[];
+ if(fs[last].still)return null;
+ var d=fs[last],w=d.areaWidth,repeat=39,nextMap=[],nextColors=[];
  for(var row=0;row<d.areaHeight;row++){
    var lo=row*w,hi=lo+w;
    var sourceMap=d.map.slice(lo,hi),sourceColors=d.colors.slice(lo,hi);
@@ -63,7 +63,7 @@ function pad(plan){
  }
  plan.entry=entry;plan.bytesPerBank=offset;plan.fastRows378=true;
  return{plan:plan,sourceBytes:offset,extraBytes:25*repeat,
-  sourceColumns:48,paddedColumns:87,unchangedFrames:10};
+  sourceColumns:48,paddedColumns:87,unchangedFrames:last};
 }
 function install(){
  if(typeof ToPRGAdv==='undefined'||!ToPRGAdv.prototype)return false;
@@ -82,11 +82,11 @@ function install(){
    var prg=old.apply(that,arguments);
    if(prg instanceof Uint8Array&&planInfo){
     state.patched++;state.status='ASSEMBLED / VICE PENDING';
-    state.last={frames:11,direction:p.types[10],engine:'TEST378 native fast-row compositor',
+    state.last={frames:p.fs.length,direction:p.types[p.fs.length-1],engine:'TEST378 native fast-row compositor',
      width:48,paddedWidth:87,mapBytes:planInfo.sourceBytes,
      colorBytes:planInfo.sourceBytes,extraPadding:planInfo.extraBytes,
-     bytes:prg.length,ticks:p.fs[10].ricoMapScrollV1.ticksPerStep,
-     pixels:p.fs[10].ricoMapScrollV1.pixelsPerStep};
+     bytes:prg.length,ticks:p.fs[p.fs.length-1].ricoMapScrollV1.ticksPerStep,
+     pixels:p.fs[p.fs.length-1].ricoMapScrollV1.pixelsPerStep};
    }else{state.status=prg===false?'EXPORT FAILED':'DELEGATED';state.delegated++;}
    return prg;
   }catch(e){
