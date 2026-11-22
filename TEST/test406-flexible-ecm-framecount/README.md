@@ -1,6 +1,6 @@
 # TEST406 — ECM al cambiar duración o cantidad de frames
 
-**Estado:** PASS de ensamblado y auditoría de binario con el assembler LVLLVL; pendiente PASS del usuario en VICE (21/11/2026).
+**Estado:** **PASS comunicado por el usuario** (21/11/2026). Cinco verificaciones de ensamblado/auditoría anteriores también PASS. El PASS del usuario no certifica cada modo y combinación de exportación.
 
 **Editor de prueba:** https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/TEST/test406-flexible-ecm-framecount/
 
@@ -48,3 +48,7 @@ En los cinco casos se ensambló el motor incremental TEST405 y la auditoría ver
 Abrir https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/TEST/test406-flexible-ecm-framecount/ y cargar el proyecto actual, sin modificar sus velocidades. Exportar PRG y verificar en VICE los cuatro colores ECM, el movimiento, la duración de las frames y Ping Pong si está habilitado.
 
 El editor habitual, TEST402 y TEST403 siguen sin modificaciones. Checkpoint aprobado TEST403: https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test403-export-prg-frames-pingpong-pass-2026-11-21.
+
+## PASS del usuario y checkpoint
+
+El usuario indicó **PASS** después de probar TEST406. Código congelado en la rama [release/test406-flex-ecm-pass-2026-11-21](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test406-flex-ecm-pass-2026-11-21). No se agregan direcciones nuevas al mismo motor: TEST407 evoluciona aisladamente.
