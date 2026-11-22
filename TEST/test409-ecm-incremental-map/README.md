@@ -1,5 +1,17 @@
 # TEST409 — Optimización ECM de Map Scroll Up/Down y diagonales
 
+**ESTADO CRÍTICO: FAIL comunicado por el usuario.** La exportación se veía corrupta en VICE. **NO UTILIZAR EL MOTOR EXPERIMENTAL TEST409**: la página TEST409 ahora carga únicamente TEST408 más la auditoría TEST410, sin las optimizaciones ASM de TEST409.
+
+**Ruta segura:** https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/TEST/test410-ecm-export-audit/
+
+**Archivo adjunto de la incidencia:** NINE SCROLL OK (2).prg, 15.237 bytes, Basic SYS 2080, contiene la inicialización ECM del exportador nativo genérico y **no** la firma del motor incremental que se pretendía comprobar. Una parte del fallo corresponde a **enrutamiento incorrecto del PRG real**; no se ha aislado con certeza la causa de esa delegación.
+
+**Corrección:** [Informe TEST410](../test410-ecm-export-audit/README.md). Bloquea antes de descargar un PRG procedente del motor ECM incorrecto para el perfil de Screen 52×25 y múltiples frames.
+
+---
+
+
+
 **Estado:** código y PRG ensamblados sin errores; optimizaciones verificadas en escenas sintéticas; **rendimiento y resultado visual en VICE pendientes de la prueba del usuario**. Fecha: 21/11/2026 (Argentina).
 
 **Editor experimental:** https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/TEST/test409-ecm-incremental-map/
