@@ -1,6 +1,6 @@
 # LVLLVL RICO — Commodore 64 Graphics, Animation & Export Tools
 
-**Last updated: November 19, 2026** · Based on [James's LVLLVL](https://github.com/jaammees/lvllvl), extended and developed by **RICO**.
+**Last updated: November 21, 2026** · Based on [James's LVLLVL](https://github.com/jaammees/lvllvl), extended and developed by **RICO**.
 
 **[Launch LVLLVL RICO](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/)** · **[Explore the live code (gh-pages)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages)** · **[Full feature and module inventory](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/FEATURES_RICO_2026-11-17.md)**
 
@@ -49,6 +49,7 @@
 - **Export PRG:** specialized paths for text, multicolor, EBCM, horizontal/vertical/diagonal scrolling, banks, frames and some SID-assisted animations.
 - **Fine scrolling and Color RAM optimizations:** incremental updates, direction-specific processing and double buffering in compatible engines.
 - **Restored EBCM export:** Extended mode is honored again in the reproducible LILCHEB case; BANK switching must not overwrite the four EBCM background colors.
+- **New unlocked export combination (TEST402, user PASS):** 52×25 C64 Standard scene with **11 frames** (10 still + 1 horizontal scroll), **four C64 backgrounds (6/12/14/15)** and an effective **40×25** PRG viewport is exported as **ECM without changing the document**. This PASS is for the NINE OK scenario, not universal ECM+frames+Group+SID support. [Detailed mode matrix](docs/MODOS_EXPORTACION_DESBLOQUEADOS.md).
 - The original editor's **Export C64 (NEW)** and **Export C64 Assembly** options remain available.
 - **Interface → 64tass Export (experimental):** generates a ZIP containing ASM captured from the active PRG path, binary assets and a reference PRG for developers to inspect and rebuild. **This is not yet a universally verified exporter**: one rebuilt animation returned to BASIC, and byte-for-byte equivalence plus execution in 64tass/VICE still require validation.
 
@@ -66,6 +67,7 @@
 | **C64 Palettes** | Correct 16-color handling for Colodore/Pepto/VICE and a dedicated C64 selector; confirmed in the editor. |
 | **Editor stability** | Startup workspace flicker fixed and confirmed by the user. |
 | **EBCM Export** | Restored Extended mode and background colors in LILCHEB; confirmed for that project. |
+| **TEST402 11-frame ECM / horizontal** | **PASS reported for NINE OK**: 6/12/14/15 backgrounds retained with 10 still frames + one horizontal scrolling frame, maintaining centered 40-column export; other combinations not yet proven. |
 | **64tass Export** | Available under Interface with its final name; **producing a working rebuilt executable is still in progress**. |
 | **Dock & Banks** | Updated panel proportions and dual-bank presentation while retaining existing editing tools. |
 
@@ -77,7 +79,8 @@
 | **Double Height / 16×16** | Use Remix to load a double-height character or 16×16 tile module into the charset. | The result consists of two or four C64 8×8 characters. |
 | **Group Animate** | Select several tiles, configure a group animation and preview it. | Group motion, timing and effects remain coherent across the selected characters. |
 | **Map Scroll** | Build a map larger than the Window, define the Scroll Area, and change scrolling direction and Pixels/Step. | The map moves within the preview without changing artwork outside the selected region. |
-| **Extended / EBCM** | Configure per-cell background colors, choose **Extended** in Export PRG and run the resulting PRG in VICE. | All four background colors are preserved across frames. |
+| **Extended / EBCM** | Configure per-cell background colors, choose **Extended** in Export PRG and run the resulting PRG in VICE. | All four background colors are preserved across frames in compatible paths. |
+| **TEST402 ECM + horizontal multiframe** | Reproduce the **NINE OK** case: 52×25 Screen, 11 frames (10 still + final Left/Right horizontal scroll), four BG values 6/12/14/15, BANK1, no SID. Export via PRG and open in VICE. | Output `RICO_TEST402_ECM_11FRAMES.prg`, backgrounds remain visible, frames/scroll/centering preserved. **User PASS for this exact scenario.** |
 | **Multicolor Bitmap** | Switch to the experimental bitmap mode, paint and test Decolorize. | Editing and previews remain consistent; test the exported PRG separately. |
 | **SID + Animation** | Choose a supported export path, build the PRG and run it in VICE. | Music and frames run with the intended timing; document the exact combination used. |
 | **64tass Export** | Open **Interface → 64tass Export**, generate a ZIP and try to rebuild it using 64tass. | Compare the result with `reference.prg`; if it returns to BASIC, record the load address and startup behavior. **Do not mark it as passing without execution.** |
@@ -111,7 +114,9 @@ ToPRGAdv.prototype.createPRG(args)  ← export-engine and wrapper chain
 - [Export status and remaining work](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/PROGRESO_2026-11-16.md).
 - [Technical index and development notes](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/README.md).
 - [Test history and PASS/FAIL records](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/README.md).
-- [Recovery checkpoint before further exporter changes](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test372-pass-2026-11-16).
+- [Living matrix of previously blocked or incorrectly routed export modes](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/MODOS_EXPORTACION_DESBLOQUEADOS.md) — TEST402 NINE OK PASS and regression risks.
+- [TEST402 technical record and checkpoint](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test402-ecm-no-false-sid/README.md).
+- [Recovery checkpoint TEST402 PASS (21/11/2026)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test402-ecm-11frames-pass-2026-11-21); [previous TEST372 PASS](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test372-pass-2026-11-16).
 
 **Development approach:** test against the same public editor URL, preserve existing paths, and compare generated ASM, PRGs and actual VICE execution. Do not publish private JSON, SID or PRG files without permission. Credit for the original editor belongs to [James and the LVLLVL project](https://github.com/jaammees/lvllvl).
 
