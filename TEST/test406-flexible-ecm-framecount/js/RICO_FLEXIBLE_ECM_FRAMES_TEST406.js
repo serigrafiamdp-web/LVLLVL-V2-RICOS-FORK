@@ -232,6 +232,56 @@ function auditPacked(bytes,packed,expected){
     expected.slotCounts+'; got '+counts);
  return{valid:true,frameCount:expected.perFrameSlots.length,bytesChecked:checked,slotCounts:counts};
 }
+
+// Generate TEST405-compatible per-camera color change tables for ANY frame
+// count; the 40x25 screen and the last moving frame govern the color deltas.
+function incrementalPlan406(frames,packed){
+ if(!frames||frames.length<2||!packed||!packed.entries)return null;
+ var fr=frames[frames.length-1],n=fr.areaWidth,dir=fr.type;
+ if(n<40||n>255||fr.srcStride!==2*n||fr.colors.length!==50*n||
+   (dir!=='right'&&dir!=='left'))return null;
+ var counts=[],parts=[],total=0,max=0;
+ for(var x=0;x<n;x++){
+  var prev=dir==='right'?(x+1)%n:(x+n-1)%n,delta=[];
+  for(var y=0;y<25;y++)for(var col=0;col<40;col++){
+   var row=y*n*2,oldColor=fr.colors[row+(prev+col)%n]&15,
+       newColor=fr.colors[row+(x+col)%n]&15;
+   if(oldColor===newColor)continue;
+   var dst=y*40+col;
+   delta.push(dst&255,dst>>8,newColor);
+  }
+  var count=delta.length/3;
+  if(count>60)return null;
+  if(count>max)max=count;
+  counts.push(count);parts.push(delta);total+=delta.length;
+ }
+ var origin=0xe000;
+ for(var k=0;k<packed.entries.length;k++){
+  var entry=packed.entries[k],end=entry.address+entry.bytes.length;
+  if(entry.address>=0xe000&&entry.address<0xff00)origin=Math.max(origin,end);
+ }
+ var required=3*n+total;
+ if(origin+required>0xff00)return null;
+ var low=[],high=[],payload=[],addr=origin+3*n;
+ for(var i=0;i<n;i++){
+  var pointer=addr+payload.length;
+  low.push(pointer&255);high.push(pointer>>8);
+  Array.prototype.push.apply(payload,parts[i]);
+ }
+ function byteRows(data){
+  var lines=[];for(var j=0;j<data.length;j+=16)
+   lines.push('!byte '+data.slice(j,j+16).map(hex).join(','));
+  return lines.join('\n');
+ }
+ var str='*=$'+('0000'+origin.toString(16)).slice(-4)+
+  '\ncolor405_count\n'+byteRows(counts)+
+  '\ncolor405_ptr_lo\n'+byteRows(low)+
+  '\ncolor405_ptr_hi\n'+byteRows(high)+
+  '\ncolor405_entries\n'+byteRows(payload)+'\n';
+ return {colors:str,bytes:required,poolStart:origin,
+  maxChanges:max,averageChanges:total/(3*n),width:n,direction:dir};
+}
+
 function assemble(src){
  var a=typeof g_app!=='undefined'&&g_app&&g_app.assembler;
  if(!a||typeof a.assemble!=='function')throw Error('Native LVLLVL assembler is unavailable.');
@@ -287,12 +337,31 @@ function install(){
    var packed=engine.pack(frames);
    state.phase='BUILDING ECM ASM';
    var asm=patchASM(engine.build({frames:frames,packed:packed}),p.palette);
+   // TEST406 is outside TEST403's export wrapper: apply its identical
+   // already-approved Ping Pong scheduler explicitly when requested.
+   var pp=window.RICO_TEST403_FRAME_PINGPONG,pingpong406=false;
+   if(pp&&pp.request&&pp.patch){
+    var spec406=pp.request(args,frames.length);
+    if(spec406){
+     var ppr=pp.patch(asm,spec406);
+     if(ppr.route!=='TEST205/206/402')throw Error('TEST406: Ping Pong scheduler missing.');
+     asm=ppr.source;pingpong406=true;
+    }
+   }
+   // Prefer TEST405 incremental scrolling when the sparse Color RAM table
+   // fits in safe memory; still export ECM if optimization is not feasible.
+   var engine405=window.RICO_TEST405_INCREMENTAL_HORIZONTAL,
+       colorPlan406=incrementalPlan406(frames,packed),optimized406=false;
+   if(engine405&&engine405.patch&&colorPlan406){
+    var result405=engine405.patch(asm,colorPlan406);
+    if(result405.applied){asm=result405.source;optimized406=true;}
+   }
    state.phase='ASSEMBLING';
    var prg=assemble(asm),audit=auditBinary(prg,p.palette),dataAudit=auditPacked(prg,packed,stats);
    if(!audit.valid||!dataAudit.valid)
     throw Error('Generated PRG failed VIC-II or packed-frame ECM verification.');
    this.prg=prg;state.success++;state.phase='ASSEMBLED AND VERIFIED';
-   state.last={route:state.route,frames:profile.frames.length,ecm:true,
+   state.last={route:state.route,frames:profile.frames.length,ecm:true,pingpong403:pingpong406,incremental405:optimized406,
      palette:p.palette,glyphCount:p.glyphs,screen:'52x25',window:'40x25',
      actualCells:stats.encodedCells,remappedCodes:stats.changedCellCodes,
      prgBytes:prg.length,scrollType:profile.frames[profile.frames.length-1].ricoMapScrollV1.type,
@@ -315,7 +384,7 @@ function install(){
  };
  state.phase='READY';return true;
 }
-window.RICO_TEST406_FLEX_ECM={version:406,state:state,
+window.RICO_TEST406_FLEX_ECM={version:406,state:state,incrementalPlan:incrementalPlan406,
  identify:identify,analyze:analyze,encode:encodeCollected,patchASM:patchASM,
  auditBinary:auditBinary,auditPacked:auditPacked,sidActive:sidActive,install:install};
 if(!install())console.warn('[RICO TEST406] TEST206 engine unavailable');
