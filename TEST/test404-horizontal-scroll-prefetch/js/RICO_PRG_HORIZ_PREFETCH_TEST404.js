@@ -63,10 +63,14 @@ function patchedASM(source){
  // already excludes the IRQ's camera/frame scheduler until it is ready.
  var routine=[
   'prefetch404',
-  ' lda prep_request',' bne prefetch_exit404',
-  ' lda prefetch_ready404',' bne prefetch_exit404',
-  ' lda frame_request205',' bne prefetch_exit404',
-  ' lda speed205',' cmp #$04',' bcc prefetch_exit404',
+  ' lda prep_request',' beq prefetch_check_ready404',' rts',
+  'prefetch_check_ready404',
+  ' lda prefetch_ready404',' beq prefetch_check_frame404',' rts',
+  'prefetch_check_frame404',
+  ' lda frame_request205',' beq prefetch_check_speed404',' rts',
+  'prefetch_check_speed404',
+  ' lda speed205',' cmp #$04',' bcs prefetch_begin404',' rts',
+  'prefetch_begin404',
   ' lda #$01',' sta main_busy',
   ' lda camera_x',' sta prefetch_saved_camera404',
   ' lda direction205',' beq prefetch_left404',
@@ -86,7 +90,7 @@ function patchedASM(source){
   ' lda prefetch_saved_camera404',' sta camera_x',
   ' lda #$01',' sta prefetch_ready404',
   ' lda #$00',' sta main_busy',
-  'prefetch_exit404',' rts',
+  ' rts',
   'prefetch_ready404','!byte $00',
   'prefetch_saved_camera404','!byte $00',
  ].join('\n')+'\n';
