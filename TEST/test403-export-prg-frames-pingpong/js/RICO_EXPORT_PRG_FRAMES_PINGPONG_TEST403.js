@@ -146,7 +146,7 @@ function install(){
     state.last={route:route,frames:spec.count,from:spec.from,to:spec.to,
       sequence:'forward / reverse / loop without repeating endpoints',
       edits:'runtime scheduler only; no JSON/frame/palette changes'};
-    if(window.console&&console.info)console.info('[RICO TEST403] Export PRG Frame Ping Pong',state.last);
+    if(window.console&&window.console.info)window.console.info('[RICO TEST403] Export PRG Frame Ping Pong',state.last);
    }else {
     state.phase='DELEGATED';
     state.last={route:'native or unsupported special route (not patched)',from:spec.from,to:spec.to};
@@ -154,7 +154,7 @@ function install(){
    return result;
   }catch(e){
    state.phase='FAILED';state.error=String(e&&e.message||e);
-   if(window.console&&console.error)console.error('[RICO TEST403] Frame Ping Pong',e);
+   if(window.console&&window.console.error)window.console.error('[RICO TEST403] Frame Ping Pong',e);
    if(window.alert)window.alert('Export PRG — Frame Ping Pong: '+state.error);
    return false;
   }finally{
