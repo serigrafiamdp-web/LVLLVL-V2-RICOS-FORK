@@ -141,6 +141,10 @@ function install(){
   };
   try{
    var result=prior.apply(self,arguments);
+   if(result===false){
+    state.phase='FAILED';state.error='Underlying PRG exporter rejected this project; no PASS is recorded.';
+    return false;
+   }
    if(patched){
     state.patched++;state.phase='PATCHED';
     state.last={route:route,frames:spec.count,from:spec.from,to:spec.to,
