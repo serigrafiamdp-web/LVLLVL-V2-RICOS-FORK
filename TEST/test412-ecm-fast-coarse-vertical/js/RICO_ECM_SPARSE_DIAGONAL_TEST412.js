@@ -50,7 +50,7 @@ function charRenderer(){
   ' lda dst_hi',' adc #$00',' sta dst_hi',
   ' inc row_id',' lda row_id',' cmp f342_height',
   ' bcc render412_char_row_ok',' lda #$00',' sta row_id',
-  'render412_char_row_ok',' dec rows_left',' bne render412_char_row',' rts');
+  'render412_char_row_ok',' dec rows_left',' beq render412_char_end',' jmp render412_char_row','render412_char_end',' rts');
  return code;
 }
 function pointCode(pt,kind,n,base){
