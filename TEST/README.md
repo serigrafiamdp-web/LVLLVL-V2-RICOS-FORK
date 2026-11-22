@@ -25,6 +25,7 @@
 | **404** | **FAIL del usuario:** el prefetch no produjo más velocidad a 8 px/tick y a 4 px/tick se observó una imagen defectuosa. **No integrar.** Aislado y sin cambios en producción. [Informe](test404-horizontal-scroll-prefetch/README.md) |
 | **405** | **Nuevo motor incremental horizontal ECM:** adapta el shift directo de TEST219, inserta columna de 25 caracteres y usa deltas de Color RAM precalculados. ASM real con 11 frames sintéticas y ECM+Ping Pong **ensambla PASS**; **VICE pendiente**. Aislado, no toca producción. [Abrir test](test405-incremental-horizontal-ecm/index.html) · [Ficha](test405-incremental-horizontal-ecm/README.md) |
 | **406** | **ECM variable frames**: corrige pérdida de colores tras edición de duración/cantidad de frames. PRG aportado tenía **9 frames** y exportaba en C64 Standard, no ECM. Nuevo exportador de 2–32 frames, compatible con scroll incremental TEST405 y Ping Pong TEST403. **5 ensamblados ECM PASS y **PASS del usuario** para TEST406; otros Map Scroll sin validar.** [Editor](test406-flexible-ecm-framecount/index.html) · [Diagnóstico](test406-flexible-ecm-framecount/README.md) |
+| **407** | **ECM Map Scroll adicional:** 16 modos 40×25 (cardinales, Map Ping Pong, Move, Move In), 4 diagonales de una frame y Up/Down de mapa vertical grande 40×N. **ASM PRG ensamblado PASS, VICE pendiente.** Aislado y sin alterar TEST406 PASS. [Editor](test407-ecm-map-scroll-family/index.html) · [Informe](test407-ecm-map-scroll-family/README.md) |
 
 ## Carpetas TEST que intervienen en producción
 
