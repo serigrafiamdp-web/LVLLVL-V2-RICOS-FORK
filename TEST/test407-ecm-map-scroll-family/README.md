@@ -1,6 +1,6 @@
 # TEST407 — ECM/EBCM para otros Map Scroll (experimento aislado)
 
-**Estado:** fuentes y PRG ensamblados con el ensamblador real LVLLVL, **sin PASS del usuario en VICE**. 21/11/2026 (Argentina).
+**Estado:** **FAIL de conexión reportado por el usuario** para sus proyectos Up/Down/diagonal: TEST407 generaba cero descargas y cero alertas. Compilar escenas sintéticas 40×25 no verificaba el routing de Screen 52×25/11 frames. **Corregido en TEST408**; VICE de TEST408 pendiente. 21/11/2026 (Argentina).
 
 **Editor experimental:** https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/TEST/test407-ecm-map-scroll-family/
 
@@ -63,3 +63,7 @@ Abrir [TEST407](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/TEST/
 Revisar en VICE que conserva los cuatro fondos ECM, que Pixels/Step y Ticks/Step se notan según lo elegido y que el movimiento corresponde a la dirección. Dar PASS o describir la anomalía, indicando qué Map Scroll estaba seleccionado.
 
 Los motores **TEST406 PASS** y los demás anteriores quedan resguardados en la rama de checkpoint indicada arriba.
+
+## Corrección posterior TEST408
+
+El usuario informó **no descarga y no cartel** para Up, Down y diagonal en TEST407. Se verificó que el router 40×25 y el adaptador diagonal de una frame no coincidían con el Screen 52×25/11 frames. La página TEST407 ahora también carga el adaptador [TEST408](../test408-ecm-router-real-projects/README.md). No se consideran PASS las direcciones originales hasta que el usuario las confirme en VICE.
