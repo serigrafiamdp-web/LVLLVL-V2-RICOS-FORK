@@ -68,7 +68,7 @@
 | **Editor stability** | Startup workspace flicker fixed and confirmed by the user. |
 | **EBCM Export** | Restored Extended mode and background colors in LILCHEB; confirmed for that project. |
 | **TEST402 11-frame ECM / horizontal** | **PASS reported for NINE OK**: 6/12/14/15 backgrounds retained with 10 still frames + one horizontal scrolling frame, maintaining centered 40-column export; other combinations not yet proven. |
-| **TEST403 Export PRG → Frames Ping Pong** | Newly wired to frame schedulers for horizontal multi-frame PRGs (205/206/402) and compatible Group-only multi-frame PRGs (355). **JS/ASM checks passed; VICE execution remains unverified**. Standard Loop is unchanged. |
+| **TEST403 Export PRG → Frames Ping Pong** | **User-reported PASS** after wiring the frame scheduler for horizontal multi-frame PRGs (205/206/402) and compatible Group-only multiframe PRGs (355). Exact project/emulator configuration not supplied; per-route verification is still needed. Standard Loop is unchanged. |
 | **64tass Export** | Available under Interface with its final name; **producing a working rebuilt executable is still in progress**. |
 | **Dock & Banks** | Updated panel proportions and dual-bank presentation while retaining existing editing tools. |
 
@@ -117,7 +117,7 @@ ToPRGAdv.prototype.createPRG(args)  ← export-engine and wrapper chain
 - [Test history and PASS/FAIL records](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/README.md).
 - [Living matrix of previously blocked or incorrectly routed export modes](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/MODOS_EXPORTACION_DESBLOQUEADOS.md) — TEST402 NINE OK PASS and regression risks.
 - [TEST402 technical record and checkpoint](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test402-ecm-no-false-sid/README.md).
-- [TEST403 PRG Frames Ping Pong wiring and VICE test plan](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test403-export-prg-frames-pingpong/README.md).
+- [TEST403 PRG Frames Ping Pong PASS record and remaining test matrix](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test403-export-prg-frames-pingpong/README.md); [code checkpoint](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test403-export-prg-frames-pingpong-pass-2026-11-21).
 - [Recovery checkpoint TEST402 PASS (21/11/2026)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test402-ecm-11frames-pass-2026-11-21); [previous TEST372 PASS](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test372-pass-2026-11-16).
 
 **Development approach:** test against the same public editor URL, preserve existing paths, and compare generated ASM, PRGs and actual VICE execution. Do not publish private JSON, SID or PRG files without permission. Credit for the original editor belongs to [James and the LVLLVL project](https://github.com/jaammees/lvllvl).
