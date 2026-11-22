@@ -1,6 +1,6 @@
 # TEST403 — Export → PRG → Frames: Ping Pong
 
-**Estado:** INTEGRADO / PRG EN VICE PENDIENTE. **Fecha:** 21/11/2026 (Argentina).
+**Estado:** **PASS del usuario** para la prueba de Export → PRG → Frames Ping Pong. **Fecha:** 21/11/2026 (Argentina). Alcance: confirmación del usuario, sin declarar como validadas todas las rutas y combinaciones ni atribuir una ejecución VICE concreta que no se haya documentado.
 
 ## Problema
 
@@ -30,18 +30,22 @@ La secuencia pretendida para 4 frames es **1 → 2 → 3 → 4 → 3 → 2 → 1
 | PRG nativo ToPRGAdv | Ya dispone del manejo original de `entries`; TEST403 delega | Comprobar el resultado real por proyecto |
 | TEST205 horizontal multiframe (Left/Right) | **Nuevo parche de scheduler** | Permite rango de frames contiguo `From..To` |
 | TEST206 / TEST326 horizontal compacto | **Nuevo parche de scheduler** | Reutiliza mapas empaquetados, sin duplicarlos |
-| TEST402 ECM 11 frames / horizontal | **Nuevo parche al scheduler** sobre exportador existente | El PASS anterior corresponde a `Loop`, no a Ping Pong. **Requiere nuevo PASS en VICE** |
+| TEST402 ECM 11 frames / horizontal | **Nuevo parche al scheduler** sobre exportador existente | **TEST403 tiene PASS general del usuario para Ping Pong de Frames**, pero no se especificó si el PASS fue precisamente con NINE OK; mantener este caso individual pendiente |
 | TEST355 Group-only + multiframe | **Nuevo parche de scheduler** con `From=1` y pantallas distintas | No modifica la animación grupal |
 | TEST350/352 static delta-renderer | **No implementado:** el parche entre pantallas es direccional; el inverso requiere generar deltas de retorno | Ante ASM identificado se cancela en vez de producir un PRG con pantallas incorrectas |
 | TEST351 estático ECM con SID, rutas de audio, diagonal o otras composiciones | **Pendiente** | Sin afirmación de soporte ni regresión certificada |
 
-## Verificaciones de código (no VICE)
+## PASS recibido y verificaciones anteriores
+
+El usuario respondió **«pass»** al probar TEST403 tras su publicación. Se incorpora como **PASS comunicado por el usuario** para la opción **Export → PRG → Frames Ping Pong**. No se aportó un PRG concreto, número de frames, proyecto ni evidencia separada de VICE; por eso se conserva la limitación de alcance y no se transforma automáticamente en PASS para las variantes enumeradas más abajo.
+
+### Verificaciones anteriores de código (no VICE)
 
 1. Se leyó `src/js/textMode/c64export/toPrg.js`: la UI original sí genera `args.entries` para Ping Pong.
 2. Se leyeron los motores conectados en `gh-pages/index.html`; se confirmó que TEST205 y TEST355 tienen planificadores lineales propios.
 3. Se ejecutaron tests JS simulados del parser de la opción `entries`, con controles de selección y reversiones, restauración del ensamblador, exportación `Loop` inalterada, caso Group con origen incompatible y rechazo de un delta-renderer sin retorno.
 4. La inyección se probó contra el **ASM real generado** mediante los módulos JS de TEST186, TEST205 y TEST206 con datos sintéticos de 11 frames: el parche encontró las etiquetas correctas `duration_next205`, `frame205_map_lo`, `unpack_frame206`, etc., conservando la generación de datos original.
-5. **No se ensambló ni ejecutó el PRG final en VICE** para TEST403. Solo el usuario puede confirmar si la imagen real invierte el orden correctamente y si conserva color, duración y demás efectos.
+5. **Estas pruebas de desarrollo no incluyeron ensamblado ni ejecución del PRG final en VICE.** Posteriormente el usuario comunicó PASS de TEST403, sin especificar el proyecto concreto ni adjuntar el PRG. Registrar las validaciones adicionales por separado.
 
 ## Casos mínimos de prueba recomendados
 
@@ -52,6 +56,8 @@ La secuencia pretendida para 4 frames es **1 → 2 → 3 → 4 → 3 → 2 → 1
 - E. Probar el modo ECM estático que usa TEST350 solo cuando exista compositor de deltas inversos. No ampliar la declaración de compatibilidad por aprobar los casos A–D.
 
 ## Recuperación segura
+
+- **Checkpoint TEST403 PASS (código exacto aprobado):** [`release/test403-export-prg-frames-pingpong-pass-2026-11-21`](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test403-export-prg-frames-pingpong-pass-2026-11-21), commit `54c8d8738c1443cb2b0c5571246b03d5328c6785`.
 
 - Checkpoint TEST402 PASS: [`release/test402-pass-documented-2026-11-21`](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test402-pass-documented-2026-11-21).
 - [TEST402](../test402-ecm-no-false-sid/README.md) no fue modificado.
