@@ -1,6 +1,6 @@
 # TEST404 — Scroll horizontal multiframe: pre-render anticipado (experimental)
 
-**Estado:** TEST DE OPTIMIZACIÓN AISLADO — **NO PASS VICE**. **Fecha:** 21/11/2026 (Argentina).
+**Estado:** **FAIL del usuario**: 8 px/tick no aceleró perceptiblemente y 4 px/tick produjo una imagen defectuosa. **No integrar en producción**. **Fecha:** 21/11/2026 (Argentina).
 
 **Página de pruebas (NO es la portada de producción):** https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/TEST/test404-horizontal-scroll-prefetch/
 
