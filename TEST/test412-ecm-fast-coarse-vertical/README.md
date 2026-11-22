@@ -1,6 +1,6 @@
 # TEST412 — Map Scroll ECM: reducir las pausas de reconstrucción
 
-**Estado:** PRG y ensamblado 6502 verificados en casos sintéticos, auditoría ECM PASS; **VICE y mejora real de fluidez pendientes**.
+**Estado:** PRG y ensamblado 6502 verificados, pero el usuario confirmó en VICE que **el dibujo mejora y todavía es lento para 8 píxeles por paso**. No se aprueba aún como PASS de velocidad.
 
 **Editor experimental:** https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/TEST/test412-ecm-fast-coarse-vertical/
 
@@ -49,3 +49,7 @@ Con el assembler auténtico de LVLLVL y las rutas reales TEST379, TEST378, TEST4
 El editor principal, TEST406 PASS horizontal, TEST410 base y TEST411 no se modificaron. TEST412 es una prueba aislada.
 
 Cargar la obra habitual sin cambiar velocidades y probar Up/Down primero; luego una diagonal. Comprobar fluidez, cuatro fondos ECM, continuidad de la figura al pasar por los bordes, y transición de frames. Si aparece cualquier corrupción, **usar TEST411/TEST410**, dejar TEST412 como FAIL y no integrar a producción.
+
+## El siguiente paso: TEST413
+
+El video del usuario demostró que persisten cuadros de espera a 8px/1tick. En TEST412 el IRQ termina el buffer actual y no solicita el siguiente hasta una interrupción posterior. [TEST413](../test413-ecm-8px-pipeline/README.md) añade preparación anticipada después del commit y extiende la ruta diagonal sparse para las 16 celdas especiales reales del diseño. El código TEST412 permanece sin cambios.
