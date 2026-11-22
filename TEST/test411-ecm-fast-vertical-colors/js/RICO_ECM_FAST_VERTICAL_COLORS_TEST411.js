@@ -1,6 +1,6 @@
 /* TEST411 — Conservative ECM Up/Down acceleration.
  * No screen changes, no new scroll algorithm, no changes in frame timing.
- * For TEST408's 52x25/11-frame Up/Down path with 40x25 circular source:
+ * For TEST408's 52x25/2-11-frame Up/Down path with 40x25 circular source:
  * compute 25 exact Color RAM delta phases at EXPORT TIME.
  * At runtime, skip full shadow-color preparation and 2x1000-cell scans;
  * apply ONLY precomputed changed foreground colors at the same buffer flip.
@@ -113,14 +113,14 @@ function planFor(self,args){
  var router=window.RICO_TEST408_ECM_ROUTE,eng=window.RICO_TEST172_DUAL_NATIVE_SWITCH,
      p=router&&router.baseline&&router.baseline(self);
  if(!p||!eng||!router.cardBridge||!router.cardBridge(p)||
-     p.mode!=='c64ecm'||p.fs.length!==11||p.width!==52||p.height!==25)return null;
+     p.mode!=='c64ecm'||p.fs.length<2||p.fs.length>11||p.width!==52||p.height!==25)return null;
  if(p.types.slice(0,-1).some(function(x){return !!x;}))return null;
- var dir=p.types[10];if(dir!=='up'&&dir!=='down')return null;
+ var last=p.fs.length-1,dir=p.types[last];if(dir!=='up'&&dir!=='down')return null;
  if(p.fs.some(function(f){return Number(f.charsetBank||1)!==1;}))return null;
  var r=router.projectCardinal(self,p),d=eng.collect(r.holder,args||{});
- if(!d||!d.frames||d.frames.length!==11)return null;
+ if(!d||!d.frames||d.frames.length!==p.fs.length)return null;
  if(d.nativeAnimations&&d.nativeAnimations.length||d.group155||d.group379)return null;
- var f=d.frames[10];
+ var f=d.frames[last];
  if(!f||f.typeCode!==(dir==='up'?1:2)||!f.colors||f.colors.length!==1000||
    f.scrollArea&&[f.scrollArea.x,f.scrollArea.y,f.scrollArea.width,f.scrollArea.height].join(',')!=='0,0,40,25')
   return null;
@@ -128,7 +128,7 @@ function planFor(self,args){
  // This exact sparse-content route is deliberately opt-in. Dense color
  // designs continue through TEST410 with NO visual risk or speed promises.
  if(phases.max>48||phases.total>500)return null;
- return{count:11,direction:dir,phases:phases,pixels:f.pixels,ticks:f.ticks,
+ return{count:p.fs.length,direction:dir,phases:phases,pixels:f.pixels,ticks:f.ticks,
   frameDuration:f.duration,window:'40x25',palette:'C64 ECM'};
 }
 function install(){
@@ -139,7 +139,7 @@ function install(){
   try{plan=planFor(this,args);}catch(e){
    state.error='Plan skipped: '+String(e&&e.message||e);
   }
-  if(!plan){state.delegated++;return previous.apply(this,arguments);}
+  if(!plan){state.delegated++;state.status='DELEGATED - ORIGINAL SAFE ECM ROUTE';state.last=null;return previous.apply(this,arguments);}
   var a=typeof g_app!=='undefined'&&g_app&&g_app.assembler;
   if(!a||!a.assemble)return previous.apply(this,arguments);
   state.attempts++;state.status='BUILDING';state.error=null;
