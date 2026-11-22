@@ -23,8 +23,9 @@ function sidActive(args){
  var v=args.music;
  if(v!==undefined&&v!==null&&v!==false&&v!==0&&
    v!==''&&v!=='no'&&v!=='none'&&v!=='off'&&v!=='false')return true;
- var sid=window.RICO_TEST207_ORIGINAL_SID;
- return !!(sid&&sid.getState&&sid.getState()&&sid.getState().enabled);
+ // If the user explicitly chose Music: No in the PRG dialog,
+ // an unrelated SID player state must not suppress the colour export.
+ return false;
 }
 function frameBg(layer,n){return Number(layer.getBackgroundColor(n));}
 function effectiveBG(layer,n,c,mode,main){
