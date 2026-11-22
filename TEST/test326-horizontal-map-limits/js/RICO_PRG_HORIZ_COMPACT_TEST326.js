@@ -632,16 +632,30 @@ function exportECM205206(self,args,profile) {
    source=schedule.source;pingpong=true;
   }
  }
- var fastPlan=incrementalPlan406(frames,packed);
+ var baselineASM=source,fastPlan=incrementalPlan406(frames,packed),fastError=null;
  if(fastPlan){
-  var advanced=patch(source,fastPlan);
-  if(advanced.applied){source=advanced.source;optimized=true;}
+  try{
+   var advanced=patch(source,fastPlan);
+   if(advanced.applied){source=advanced.source;optimized=true;}
+  }catch(fastPatchError){
+   fastError=String(fastPatchError&&fastPatchError.message||fastPatchError);
+   console.warn('[ECM TEST206] Fast horizontal compile fallback:',fastError);
+   source=baselineASM;optimized=false;
+  }
  }
- var prg=assemble206(self,source),vic=auditBinary(prg,plan.palettes),
+ var prg;
+ try{prg=assemble206(self,source);}
+ catch(fastAssemblyError){
+  if(!optimized)throw fastAssemblyError;
+  fastError=String(fastAssemblyError&&fastAssemblyError.message||fastAssemblyError);
+  console.warn('[ECM TEST206] Fast ASM exceeded available memory; retaining verified ECM frame renderer.',fastError);
+  optimized=false;prg=assemble206(self,baselineASM);
+ }
+ var vic=auditBinary(prg,plan.palettes),
      integrity=auditPacked(prg,packed,stats);
  if(!vic.valid||!integrity.valid)throw Error('ECM: falla en auditoría de PRG o frames.');
  window.RICO_TEST206_LAST_ECM={mode:'extended',frames:frames.length,direction:frames[frames.length-1].type,
-   palettes:plan.palettes,optimized:optimized,packed:integrity.valid,pingpong:pingpong,size:prg.length,
+   palettes:plan.palettes,optimized:optimized,optimizationFallback:fastError,packed:integrity.valid,pingpong:pingpong,size:prg.length,
    fastPlan:fastPlan?{maxChanges:fastPlan.maxChanges,averageChanges:fastPlan.averageChanges}:null};
  if(!args||args.download!==false){
   if(typeof window.download!=='function')throw Error('No está disponible download().');
