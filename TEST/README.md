@@ -21,7 +21,7 @@
 | 398–400 | Intentos de recuperar color ECM para 11 frames horizontales; **sin PASS** |
 | 401 | Auditoría del mapa ECM empaquetado en el PRG; **FAIL por falsa detección de SID** |
 | **402** | **PASS del usuario (NINE OK)**: 11 frames, 10 estáticas + 1 Map Scroll horizontal, **4 fondos ECM 6/12/14/15**, sin SID. [Ficha](test402-ecm-no-false-sid/README.md) · [Matriz de desbloqueos](../docs/MODOS_EXPORTACION_DESBLOQUEADOS.md) |
-| **403** | **Export PRG → Frames Ping Pong** conectado a TEST205/206/402 y TEST355: pruebas JS + ASM generado; **pendiente de PASS en VICE**. [Detalles](test403-export-prg-frames-pingpong/README.md) |
+| **403** | **PASS del usuario** para **Export → PRG → Frames Ping Pong**, conectado a TEST205/206/402 y TEST355. Sin confirmación individual por ruta o PRG adjunto; pruebas JS/ASM previas también realizadas. [Detalles](test403-export-prg-frames-pingpong/README.md) |
 
 ## Carpetas TEST que intervienen en producción
 
@@ -38,6 +38,8 @@ Los nombres TEST no significan que puedan borrarse. **Siempre consultar `gh-page
 El [manifiesto del 14/11](../docs/MANIFIESTO_SCRIPTS_ACTIVOS_2026-11-14.md) es una foto histórica; el `index.html` es la fuente de verdad para TEST364–372.
 
 ## Respaldo y normas de prueba
+
+- [Checkpoint 21/11 — TEST403 Ping Pong Frames PASS](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test403-export-prg-frames-pingpong-pass-2026-11-21) — commit `54c8d873`.
 
 - [Checkpoint 21/11 — TEST402 PASS](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test402-ecm-11frames-pass-2026-11-21) — commit `7fc4faa`.
 - [Checkpoint 16/11 — TEST372 PASS](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test372-pass-2026-11-16).
