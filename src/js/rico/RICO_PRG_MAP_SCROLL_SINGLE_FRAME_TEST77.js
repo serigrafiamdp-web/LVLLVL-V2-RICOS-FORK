@@ -5,6 +5,7 @@ if(typeof ToPRGAdv==='undefined'){console.error('[RICO TEST77] ToPRGAdv missing'
 var MAX_FRAMES=32;
 var TYPE_CODE={'':0,'up':1,'down':2,'left':3,'right':4,'pingpong-left':5,'pingpong-right':6,'pingpong-up':7,'pingpong-down':8,'move-left':9,'move-right':10,'move-up':11,'move-down':12,'movein-left':13,'movein-right':14,'movein-up':15,'movein-down':16};
 
+function hex(v,width){return (v>>>0).toString(16).padStart(width||2,'0');}
 function clamp(v,a,b,d){v=parseInt(v,10);return isNaN(v)?d:Math.max(a,Math.min(b,v));}
 function colorIndex(v,d){v=parseInt(v,10);return isNaN(v)||v<0?d:(v&15);}
 function frameCount(editor){try{return editor.graphic.getFrameCount();}catch(e){return editor.graphic.frames?editor.graphic.frames.length:0;}}
@@ -86,18 +87,215 @@ function screenData(layer,frame){
   }
   return out;
 }
-function chooseBlankChar(frames,bank1,bank2){
+// TEST129: export original per-cell C64 foreground color, not the most common one.
+function colorData(layer,frame){
+  var out=new Uint8Array(1000),p=0;
+  for(var y=0;y<25;y++)for(var x=0;x<40;x++){
+    var color=14;
+    try{var c=layer.getCell({x:x,y:y,frame:frame});color=colorIndex(c&&c.fc,14);}catch(e){}
+    out[p++]=color;
+  }
+  return out;
+}
+// TEST140: A custom tileset can legitimately fill all 256 character indices.
+// Reuse existing *truly empty* glyphs (in both banks), even if referenced on
+// screen; never erase a glyph that is visible in the user's artwork.
+// A one-frame cardinal SCROLL wraps existing artwork and NEVER exposes a new
+// background cell, so it needs no dedicated blank code at all.
+// TEST140: preserve TEST138's exact reservation when a free glyph exists.
+// If all 256 codes are in use, a true blank glyph can still be reused safely.
+// For a one-frame cardinal *wrap* no blank pixels are ever exposed: the
+// staging buffer is not displayed, so no glyph must be sacrificed.
+function chooseBlankChar(frames,bank1,bank2,animated,groupCodes){
   var used=new Uint8Array(256);
   for(var f=0;f<frames.length;f++)for(var i=0;i<frames[f].screen.length;i++)used[frames[f].screen[i]&255]=1;
-  var code=-1;
-  for(var c=255;c>=0;c--)if(!used[c]){code=c;break;}
-  if(code<0)throw new Error('MAP SCROLL necesita un caracter libre para representar el fondo expuesto.');
-  for(var y=0;y<8;y++){bank1[code*8+y]=0;bank2[code*8+y]=0;}
-  return code;
+  for(var a=0;a<animated.length;a++)used[animated[a].charCode&255]=1;
+  // A Group Animate member is not a spare glyph even when not placed on screen.
+  for(var gc=0;gc<(groupCodes||[]).length;gc++)used[groupCodes[gc]&255]=1;
+  // Preserve the historical TEST138 path byte-for-byte for every project
+  // that could already export: reserve the highest truly unused code.
+  for(var c=255;c>=0;c--)if(!used[c]){
+    for(var y=0;y<8;y++){bank1[c*8+y]=0;bank2[c*8+y]=0;}
+    return c;
+  }
+  // All codes are occupied. An existing blank code needs no reservation
+  // and can be used even if already drawn on screen (it is already empty).
+  var animatedCode=new Uint8Array(256);
+  for(var a=0;a<animated.length;a++)animatedCode[animated[a].charCode&255]=1;
+  for(var gc=0;gc<(groupCodes||[]).length;gc++)animatedCode[groupCodes[gc]&255]=1;
+  for(var n=255;n>=0;n--){
+    if(animatedCode[n])continue;
+    var isEmpty=true;
+    for(var r=0;r<8;r++)if(bank1[n*8+r]!==0||bank2[n*8+r]!==0){isEmpty=false;break;}
+    if(isEmpty)return n;
+  }
+  // One-frame cyclic UP/DOWN/LEFT/RIGHT does not display an exposed blank
+  // or the temporary blank-stage screen. Use a placeholder unmodified.
+  if(frames.length===1 && frames[0].typeCode>=1 && frames[0].typeCode<=4){
+    return 255;
+  }
+  // TEST143: no Map Scroll and only Character Animation NORMAL: there is
+  // no exposed blank area, so ALL 256 glyph codes can remain occupied.
+  if(frames.length===1 && frames[0].typeCode===0){
+    return 255;
+  }
+  // Ping Pong / Move In / Move Out with truly exposed background still
+  // require at least one nonanimated glyph with zero bitmap in both banks.
+  throw new Error('No hay codigo libre ni caracter vacio para el fondo expuesto. En Ping Pong/Move In/Out reserva un glyph vacio en BANK 1 y BANK 2 (sin animacion); para Scroll circular de 1 frame no hace falta.');
 }
+// TEST128: exact LVLLVL/JAMES character-animation metadata: getAnimatedType() and
+// getTileProperties().ticksPerFrame. Each entry uses the stock player's
+// [ticks, counter, character offset, animation type] semantics. No invented
+// frames, inversion, diagnostic effects, or remapping of character numbers.
+function collectNativeAnimations(ts){
+  var result=[], types={left:0,right:1,up:2,down:3,blink:4};
+  if(!ts||typeof ts.getAnimatedType!=='function'||typeof ts.getTileProperties!=='function')return result;
+  for(var c=0;c<256;c++){
+    var t=ts.getAnimatedType(c);
+    if(t===false||t===null||typeof t==='undefined'||t==='')continue;
+    var props=ts.getTileProperties(c)||{};
+    var ticks=clamp(props.ticksPerFrame,1,255,1);
+    // The stock player maps unrecognized enabled types to horizontal-left.
+    result.push({charCode:c,ticks:ticks,type:Object.prototype.hasOwnProperty.call(types,t)?types[t]:0});
+  }
+  return result;
+}
+// TEST155: Group Animate Scroll Up across TWO full columns of EIGHT tiles.
+// A 16x64 px area uses one circular 64-row scroll. Animation tables in RAM
+// duplicate each 64-row *column* just once, not 64 complete 128-byte frames.
+// Other layouts/directions fail explicitly. No changes to the original exporter
+// without Group Animate.
+function readGroup155(ts,frames,nativeAnimations){
+  var rec=ts && ts.getDocRecord && ts.getDocRecord();
+  var store=rec && rec.data && rec.data.ricoGroupAnimationsV1;
+  var groups=[];
+  if(store){
+    (store.bank1||[]).forEach(function(g){groups.push({bank:1,group:g});});
+    (store.bank2||[]).forEach(function(g){groups.push({bank:2,group:g});});
+  }
+  if(!groups.length)return null;
+  if(groups.length!==1)throw new Error('TEST155: usar UN SOLO Group Animate en BANK 1 o BANK 2.');
+  var one=groups[0],g=one.group,bank=one.bank;
+  if(frames.length!==1 || frames[0].typeCode!==0 || frames[0].bank!==bank)
+    throw new Error('TEST155: una sola frame SIN Map Scroll y BANK correspondiente al grupo.');
+  if(nativeAnimations.length)
+    throw new Error('TEST155: desactivar animaciones individuales para aislar el grupo.');
+  // TEST164: no arbitrary width, height or tick whitelist. The compact
+  // runtime supports any rectangular UP group made of distinct C64 codes.
+  var width=Number(g.widthTiles),height=Number(g.heightTiles);
+  var ticks164=Number(g.ticksPerFrame);
+  if(g.type!=='up')throw new Error('TEST164: la exportacion grupal actualmente implementa Scroll Up. Otras direcciones aun no tienen rutina PRG.');
+  if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>256||width>256||height>32||!g.cells||g.cells.length!==width*height)
+    throw new Error('TEST164: el grupo debe ser un rectangulo con hasta 256 caracteres distintos (sin huecos).');
+  if(!Number.isInteger(ticks164)||ticks164<1||ticks164>255)
+    throw new Error('TEST164: Ticks/Frame debe estar entre 1 y 255.');
+  var codes=Array.from({length:width},function(){return []; }),occupied={},ids={};
+  for(var i=0;i<g.cells.length;i++){
+    var cell=g.cells[i],x=Number(cell.x),y=Number(cell.y),id=Number(cell.tile);
+    if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>=width||y<0||y>=height||!Number.isInteger(id)||id<0||id>255||ids[id]||occupied[x+','+y])
+      throw new Error('TEST161: cada posicion requiere indice de caracter diferente.');
+    ids[id]=true;occupied[x+','+y]=true;codes[x][y]=id;
+  }
+  for(var xx=0;xx<width;xx++)for(var yy=0;yy<height;yy++)if(typeof codes[xx][yy]==='undefined')
+    throw new Error('TEST164: falta una posicion dentro del grupo '+width+'x'+height+'.');
+  var bankTiles=bank===1?ts.tileData:(rec&&rec.data&&rec.data.ricoCharsetBank2&&rec.data.ricoCharsetBank2.tileData);
+  if(!bankTiles)throw new Error('TEST155: no se encontro el banco de caracteres del grupo.');
+  var protectedCells=Array.from({length:width},function(){return []; }),protect=store.animateEmptyCharacters!==true;
+  for(var cx=0;cx<width;cx++)for(var cy=0;cy<height;cy++){
+    var tile=bankTiles[codes[cx][cy]],pixels=tile&&tile.data&&tile.data[0];
+    if(!pixels||pixels.length!==64)throw new Error('TEST155: faltan los pixeles originales de un caracter del grupo.');
+    var empty=true;for(var pp=0;pp<64;pp++)if(pixels[pp]){empty=false;break;}
+    protectedCells[cx][cy]=protect&&empty;
+  }
+  return {bank:bank,widthTiles:width,heightTiles:height,ticksPerFrame:ticks164,codes:codes,protectedCells:protectedCells,hasProtected:protectedCells.some(function(col){return col.some(Boolean);}),ids:Object.keys(ids).map(function(v){return Number(v);})};
+}
+function hasGroups155(ts){
+  try{var r=ts.getDocRecord(),v=r&&r.data&&r.data.ricoGroupAnimationsV1;return !!(v&&((v.bank1&&v.bank1.length)||(v.bank2&&v.bank2.length)));}catch(e){return false;}
+}
+
+// TEST405: True ECM packing for the *active* map-scroll PRG generator.
+// Screen bytes are [background slot:2 bits][physical glyph:6 bits].
+// Keep the original editor cells, charsets and animation metadata unchanged.
+function packMapEcm405(layer,frames,bank1,bank2,nativeAnimations,group) {
+  var used=new Uint8Array(256),map=new Int16Array(256),i,f,k,x,y,c,t;
+  for(i=0;i<256;i++)map[i]=-1;
+  for(f=0;f<frames.length;f++) {
+    for(y=0;y<25;y++)for(x=0;x<40;x++) {
+      c=layer.getCell({x:x,y:y,frame:f});
+      t=Number(c&&c.t);
+      if(!Number.isInteger(t)||t<0||t>255)
+        throw new Error('TEST405 ECM: indice de glifo invalido '+t+' en frame '+(f+1)+' ('+x+','+y+').');
+      used[t]=1;
+    }
+  }
+  if(group)for(i=0;i<group.ids.length;i++)used[group.ids[i]]=1;
+  var count=0,physicalUsed=new Uint8Array(64);
+  for(i=0;i<256;i++)if(used[i])count++;
+  if(count>64)throw new Error('TEST405 ECM: '+count+' glifos distintos; solo caben 64 entre todas las frames y animaciones.');
+  // Preserve used characters already in the VIC-II's first 64 positions.
+  for(i=0;i<64;i++)if(used[i]){map[i]=i;physicalUsed[i]=1;}
+  for(i=64;i<256;i++)if(used[i]){
+    var slot=-1;
+    for(k=0;k<64;k++)if(!physicalUsed[k]){slot=k;break;}
+    if(slot<0)throw new Error('TEST405 ECM: sin glifos fisicos libres.');
+    map[i]=slot;physicalUsed[slot]=1;
+  }
+  // Remap BOTH physical charsets, preserving the per-frame BANK selection.
+  var newBank1=new Uint8Array(bank1),newBank2=new Uint8Array(bank2);
+  for(i=0;i<256;i++)if(used[i]&&map[i]!==i) {
+    for(k=0;k<8;k++){
+      newBank1[map[i]*8+k]=bank1[i*8+k];
+      newBank2[map[i]*8+k]=bank2[i*8+k];
+    }
+  }
+  // Reserve a genuinely unused physical glyph for exposed areas and transitions.
+  var blank=-1;
+  for(i=63;i>=0;i--)if(!physicalUsed[i]){blank=i;break;}
+  if(blank<0){
+    for(i=0;i<64;i++){
+      var empty=true;
+      for(k=0;k<8;k++)if(newBank1[i*8+k]||newBank2[i*8+k]){empty=false;break;}
+      if(empty){blank=i;break;}
+    }
+  }
+  if(blank<0)throw new Error('TEST405 ECM: se necesita un glifo vacio para el scroll. Reserva una posicion entre 0 y 63.');
+  for(k=0;k<8;k++){newBank1[blank*8+k]=0;newBank2[blank*8+k]=0;}
+  for(f=0;f<frames.length;f++){
+    var fr=frames[f],palette=[fr.bg&15],encoded=new Uint8Array(1000);
+    for(y=0;y<25;y++)for(x=0;x<40;x++){
+      c=layer.getCell({x:x,y:y,frame:f});
+      t=Number(c&&c.t);
+      var bg=Number(c&&c.bc);
+      if(!Number.isInteger(bg)||bg<0||bg>15)bg=fr.bg&15;
+      var bgSlot=palette.indexOf(bg);
+      if(bgSlot<0){
+        if(palette.length>=4)
+          throw new Error('TEST405 ECM: frame '+(f+1)+' usa mas de cuatro fondos visibles. Revise el color en celda '+x+','+y+'.');
+        bgSlot=palette.length;palette.push(bg);
+      }
+      encoded[y*40+x]=(map[t]&63)|(bgSlot<<6);
+    }
+    while(palette.length<4)palette.push(palette[0]);
+    fr.screen=encoded;
+    fr.ecmColors=palette;
+  }
+  var mappedAnimations=[];
+  for(i=0;i<nativeAnimations.length;i++){
+    var anim=nativeAnimations[i];
+    if(used[anim.charCode])mappedAnimations.push(Object.assign({},anim,{charCode:map[anim.charCode]}));
+  }
+  if(group){
+    group.ids=group.ids.map(function(id){return map[id];});
+    group.codes=group.codes.map(function(col){return col.map(function(id){return map[id];});});
+  }
+  console.info('[TEST405 ECM] '+count+' glifos, 4 fondos por frame, remapeo fisico sin cambiar el proyecto.');
+  return {bank1:newBank1,bank2:newBank2,frames:frames,nativeAnimations:mappedAnimations,group:group,blank:blank};
+}
+
 function collect(self,args){
   var ed=self.editor,fc=frameCount(ed),layer=ed.layers.getSelectedLayerObject(),ts=getTileSet(ed),frames=[],hasScroll=false;
   var b2=getBank2(ts),bank1=charsetBytes(ts.tileData,ts.tileData),bank2=b2?charsetBytes(b2,ts.tileData):bank1;
+  var nativeAnimations=collectNativeAnimations(ts);
   for(var i=0;i<fc;i++){
     var c=getCfg(ed,i),type=(c&&c.type)||'';
     if(typeof TYPE_CODE[type]==='undefined')throw new Error('TEST75 no reconoce '+type+'.');
@@ -114,13 +312,23 @@ function collect(self,args){
     frames.push({
       type:type,typeCode:TYPE_CODE[type],duration:duration,
       ticks:clamp(c&&c.ticksPerStep,1,255,6),pixels:clamp(c&&c.pixelsPerStep,1,8,1),
-      bg:bg,border:br,fg:dominantColor(layer,i),bank:bank,screen:screenData(layer,i),
+      bg:bg,border:br,fg:dominantColor(layer,i),bank:bank,screen:screenData(layer,i),colors:colorData(layer,i),
       window:{x:wx,y:wy,width:ww,height:wh},
       scrollArea:{x:ax,y:ay,width:aw,height:ah}
     });
   }
-  var blankChar=chooseBlankChar(frames,bank1,bank2);
-  return {editor:ed,layer:layer,tileSet:ts,frames:frames,bank1:bank1,bank2:bank2,hasScroll:hasScroll,blankChar:blankChar};
+  var group155=readGroup155(ts,frames,nativeAnimations);
+  var isECM=!!(args&&args.mode==='extended') ||
+    !!(layer.getScreenMode && layer.getScreenMode() === 'c64ecm');
+  var blankChar;
+  if(isECM){
+    var packed=packMapEcm405(layer,frames,bank1,bank2,nativeAnimations,group155);
+    bank1=packed.bank1;bank2=packed.bank2;frames=packed.frames;
+    nativeAnimations=packed.nativeAnimations;group155=packed.group;blankChar=packed.blank;
+  } else {
+    blankChar=chooseBlankChar(frames,bank1,bank2,nativeAnimations,group155?group155.ids:[]);
+  }
+  return {editor:ed,layer:layer,tileSet:ts,frames:frames,bank1:bank1,bank2:bank2,hasScroll:hasScroll,blankChar:blankChar,nativeAnimations:nativeAnimations,group155:group155,ecm:isECM};
 }
 function supports(self,args){
   var ed=self.editor;if(!ed)return false;
@@ -133,14 +341,117 @@ function supports(self,args){
   var any=false,anyPing=false,anyMove=false;
   for(var i=0;i<fc;i++){var c=getCfg(ed,i),t=(c&&c.type)||'';if(t)any=true;if(t.indexOf('pingpong-')===0)anyPing=true;if(t.indexOf('move-')===0||t.indexOf('movein-')===0)anyMove=true;if(typeof TYPE_CODE[t]==='undefined')return false;}
   // TEST77: single-frame wrap scrolls must also use the modern Window + Scroll Area runtime.
-  return any;
+  // TEST143: Character Animation NORMAL is valid WITHOUT Map Scroll.
+  // Keep multi-frame no-scroll projects on their former exporter until tested.
+  // Group Animate data is not inspected or changed here.
+  return any || hasGroups155(ts) || (fc===1 && collectNativeAnimations(ts).length>0);
 }
-function buildSource(d){
+function buildSource(d,options){
+  options=options||{};
   var f=d.frames,out=[];
+  // Calling buildSource directly in tests may not provide hasScroll: derive
+  // the runtime mode from frame metadata as an additional guard.
+  var hasRealScroll=!!d.hasScroll||f.some(function(frame){return frame.typeCode!==0;});
+  // TEST141: Native C64 character animation is a CPU IRQ job, not a VIC
+  // hardware feature. Running 256 selected glyphs in both banks scans as many
+  // as 512 records EVERY IRQ even when the 40x25 scene uses only a few.
+  // Build the runtime workset from actual screen-code use, PER BANK across
+  // ALL exported frames. Preserve editable tiles and their animation metadata.
+  // Never skip a visible blinking glyph, even when its original pixels are zero.
+  var usedBankMask=new Uint8Array(256);
+  for(var vf=0;vf<f.length;vf++){
+    var screen=f[vf].screen, mask=(f[vf].bank===2)?2:1;
+    for(var vi=0;vi<screen.length;vi++)usedBankMask[screen[vi]&255]|=mask;
+  }
+  var emittedAnimations=[], skippedEmptyRows=0;
+  for(var ai=0;ai<d.nativeAnimations.length;ai++){
+    var anim=d.nativeAnimations[ai],cc=anim.charCode&255, used=usedBankMask[cc];
+    if(!used)continue;
+    var bankMask=0;
+    if(hasRealScroll){
+      // TEST138 SCUMM scroll: preserve the entire previously approved workset.
+      for(var bank=0;bank<2;bank++)if(used&(1<<bank)){
+        var bytes=bank?d.bank2:d.bank1, visible=anim.type===4;
+        for(var y=0;y<8&&!visible;y++)if(bytes[cc*8+y])visible=true;
+        if(visible)bankMask|=1<<bank;
+        else skippedEmptyRows++;
+      }
+    }else{
+      // TEST147 no-scroll: a glyph is still animated even if its SHAPE
+      // conceals the movement. Never classify it as inactive by pixels.
+      // This also keeps 0..255 contiguous, so all can use the fast UP loop.
+      bankMask=used;
+    }
+    if(bankMask)emittedAnimations.push({charCode:cc,ticks:anim.ticks,type:anim.type,runtimeBankMask:bankMask});
+  }
+  // TEST142: Fast horizontal/blink animation for contiguous glyphs that
+  // share type AND tick interval within one bank. One shared counter is
+  // equivalent to their initially identical independent counters.
+  // TEST143: UP/DOWN can use direct 8x8 vertical loops, but ONLY in
+  // no-Map-Scroll mode. Never alter the proven TEST138 gear path.
+  // Only 8+ consecutive characters qualify; isolated/mixed entries stay in
+  // the unmodified native animation path. Keep all editor metadata untouched.
+  var animFastGroups=[], maskedAnimations=emittedAnimations.map(function(an){
+    return Object.assign({},an);
+  });
+  for(var groupBank=0;groupBank<2;groupBank++){
+    var bMask=1<<groupBank,byCode=new Array(256);
+    for(var ji=0;ji<maskedAnimations.length;ji++){
+      if(maskedAnimations[ji].runtimeBankMask&bMask)byCode[maskedAnimations[ji].charCode]=ji;
+    }
+    for(var gi=0;gi<256;){
+      var index=byCode[gi];
+      if(index===undefined){gi++;continue;}
+      var candidate=maskedAnimations[index];
+      if(candidate.type!==0&&candidate.type!==1&&candidate.type!==4 && !(!hasRealScroll&&(candidate.type===2||candidate.type===3))){gi++;continue;}
+      var stop=gi+1;
+      while(stop<256){
+        var next=byCode[stop];
+        if(next===undefined)break;
+        var other=maskedAnimations[next];
+        if(other.type!==candidate.type||other.ticks!==candidate.ticks)break;
+        stop++;
+      }
+      if(!options.disableFastGroups && stop-gi>=8 && animFastGroups.length<3){
+        animFastGroups.push({bank:groupBank+1,start:gi,count:stop-gi,ticks:candidate.ticks,type:candidate.type});
+        for(var cg=gi;cg<stop;cg++)maskedAnimations[byCode[cg]].runtimeBankMask&=~bMask;
+      }
+      gi=stop;
+    }
+  }
+  maskedAnimations=maskedAnimations.filter(function(an){return an.runtimeBankMask!==0;});
+  var allAnimatedCodes=emittedAnimations.map(function(an){return an.charCode&255;});
+  // Only emitted 6502 records are compacted. Group phases/counters are data
+  // in code below $3000, so frame_color pointers still follow ONLY records.
+  d=Object.assign({},d,{nativeAnimations:maskedAnimations,fastGroups:animFastGroups});
+  var hasAnyAnim=(maskedAnimations.length>0||animFastGroups.length>0);
+  // TEST164: only the exact legacy TEST155 2x8 1T and protected groups need immutable sources.
+  if(d.group155 && ((d.group155.widthTiles===2&&d.group155.heightTiles===8&&d.group155.ticksPerFrame===1)||d.group155.hasProtected)){
+    var grp155=d.group155,buf155=(grp155.bank===2?d.bank2:d.bank1);
+    grp155.columns=Array.from({length:grp155.widthTiles},function(){return []; });
+    for(var cx155=0;cx155<grp155.widthTiles;cx155++)for(var cy155=0;cy155<grp155.heightTiles;cy155++){
+      var code155=grp155.codes[cx155][cy155];
+      for(var ry155=0;ry155<8;ry155++)grp155.columns[cx155].push(buf155[code155*8+ry155]);
+    }
+  }
+
+  // TEST136: compile a single-pass color scan ONLY for the isolated 1T/1px
+  // one-frame cardinal-scroll path. No added overhead in slower PASS modes.
+  var fastColorOnePass=(f.length===1 && f[0].ticks===1 && f[0].pixels===1 && f[0].typeCode>=1 && f[0].typeCode<=4);
+  // A uniformly tiled 40x25 screen with uniform color is periodic every 8px:
+  // changing to the identical coarse screen would be an unnecessary CPU job.
+  // This applies to the real 1000x-$00, cyan PRG, not to general artwork.
+  var fr0=f[0],area0=fr0&&fr0.scrollArea||{};
+  var uniformFastContent=fastColorOnePass && area0.x===0 && area0.y===0 && area0.width===40 && area0.height===25 &&
+    fr0.screen && fr0.colors && fr0.screen.length===1000 && fr0.colors.length===1000 &&
+    Array.prototype.every.call(fr0.screen,function(c){return c===fr0.screen[0];}) &&
+    Array.prototype.every.call(fr0.colors,function(c){return c===fr0.colors[0];});
+  var bg2s=[],bg3s=[],bg4s=[];
   var durations=[],durationLo=[],durationHi=[],types=[],ticks=[],px=[],bgs=[],borders=[],fgs=[],banks=[],ptrlo=[],ptrhi=[],windowWs=[],windowHs=[],windowOffLo=[],windowOffHi=[],maxXLo=[],maxXHi=[],maxYLo=[],maxYHi=[],guardRows=[],d011bases=[],d016bases=[],d016HorizontalBases=[];
   for(var i=0;i<f.length;i++){
     durations.push(f[i].duration);durationLo.push(f[i].duration&255);durationHi.push((f[i].duration>>8)&255);types.push(f[i].typeCode);ticks.push(f[i].ticks);px.push(f[i].pixels);
     bgs.push(f[i].bg);borders.push(f[i].border);fgs.push(f[i].fg);banks.push(f[i].bank===2?0x0e:0x0c);
+    if(d.ecm){bg2s.push(f[i].ecmColors[1]);bg3s.push(f[i].ecmColors[2]);bg4s.push(f[i].ecmColors[3]);}
     var win=f[i].window||{x:0,y:0,width:40,height:25};
     var area=f[i].scrollArea||{x:0,y:0,width:40,height:25};
     var off=area.y*40+area.x,mx=area.width*8-1,my=area.height*8-1;
@@ -151,7 +462,12 @@ function buildSource(d){
     // Vertical scroll may keep all 40 columns. Horizontal fine scroll must use
     // CSEL=0 (38-column hardware window) so the hidden edge columns absorb the shift.
     guardRows.push((area.y+area.height)<25?1:0);
-    d011bases.push(win.height<=24?0x10:0x18);
+    // TEST167: In 25-row displays WITHOUT hardware Map Scroll, use the
+    // VIC-II's native centered fine-Y phase 3 ($1B). The old base $18
+    // (fine-Y = 0) exposes $3FFF idle-state graphics on the bottom lines.
+    // Preserve $18 for real hardware Y-scroll and 24-row legacy geometry.
+    // Never overwrite $3FFF: it is also byte 7 of glyph $FF in BANK 2.
+    d011bases.push((win.height<=24?0x10:(f[i].typeCode===0?0x1b:0x18)) | (d.ecm?0x40:0));
     d016bases.push(win.width<=38?0x00:0x08);
     d016HorizontalBases.push(0x00);
     var a=0x4000+i*1000;ptrlo.push(a&255);ptrhi.push((a>>8)&255);
@@ -205,6 +521,42 @@ function buildSource(d){
   out.push('window_max_y_lo=$2a');
   out.push('window_max_y_hi=$2b');
   out.push('window_guard_row=$2c');
+  // TEST128: independent scratch bytes, do not overlap TEST77 scroll state ($02..$2c).
+  out.push('anim_ptr_lo=$30');
+  out.push('anim_ptr_hi=$31');
+  out.push('anim_dest_lo=$32');
+  out.push('anim_dest_hi=$33');
+  out.push('anim_temp=$34');
+  out.push('color_mode=$35');
+  out.push('color_saved_front=$36');
+  out.push('color_saved_back=$37');
+  out.push('color_saved_blank=$38');
+  // TEST131-132: sparse packed color writes, staged off-screen at $1800..$1fcf.
+  out.push('patch_ptr_lo=$39');
+  out.push('patch_ptr_hi=$3a');
+  out.push('patch_src_lo=$3b');
+  out.push('patch_src_hi=$3c');
+  out.push('patch_count_lo=$3d');
+  out.push('patch_count_hi=$3e');
+  out.push('patch_dst_lo=$3f');
+  out.push('patch_dst_hi=$40');
+  // TEST132: bounded color commits (up to 40 cells per IRQ), never a full IRQ copy.
+  out.push('patch_pending=$41');
+  out.push('patch_budget=$42');
+  // TEST133: prioritize patches of nonblank cells before blank cell colors.
+  out.push('patch_chars_lo=$43');
+  out.push('patch_chars_hi=$44');
+  out.push('patch_phase=$45');
+  // TEST135: single-frame, 1 tick/pixel, cardinals only. Keep old paths for other modes.
+  out.push('fast_prefetch=$46');
+  // TEST138: the gear is active only for fast 1T scroll with animated glyphs.
+  // Preserve the prior assembly byte for byte in every other mode.
+  var gearCoupled=fastColorOnePass && hasAnyAnim;
+  if(gearCoupled){
+    out.push('gear_previous_fine=$47');
+    out.push('gear_advanced_count=$48');
+    out.push('gear_wait_count=$49');
+  }
   out.push('');
   out.push('start');
   out.push(' sei');
@@ -232,6 +584,17 @@ function buildSource(d){
   out.push(' sta main_busy');
   out.push(' sta transition_blank');
   out.push(' sta current_frame');
+  out.push(' sta color_mode');
+  out.push(' sta patch_pending');
+  if(d.group155){
+    // TEST163 C64 monitor: $C000/$C001 = IRQ events, $C002/$C003 = steps, $C004 = pixel phase (2 px per step for 32+ glyphs).
+    for(var diag162=0;diag162<5;diag162++) out.push(' sta $'+hex(0xC000+diag162,4));
+  }
+  if(gearCoupled){
+    out.push(' sta gear_previous_fine');
+    out.push(' sta gear_advanced_count');
+    out.push(' sta gear_wait_count');
+  }
   out.push(' jsr load_frame');
   out.push(' lda #$01');
   out.push(' sta $d01a');
@@ -243,6 +606,9 @@ function buildSource(d){
   out.push(' sta $ffff');
   out.push(' cli');
   out.push('main_loop');
+  // No new frame or scroll staging until color RAM has finished applying.
+  out.push(' lda patch_pending');
+  out.push(' bne main_loop');
   out.push(' lda transition_request');
   out.push(' beq main_check_prep');
   out.push(' lda transition_ready');
@@ -256,6 +622,9 @@ function buildSource(d){
   out.push(' sta transition_ready');
   out.push(' jmp main_loop');
   out.push('main_check_prep');
+  // Protect the precomputed patch list until the prior step has drained.
+  out.push(' lda patch_pending');
+  out.push(' bne main_loop');
   out.push(' lda prep_request');
   out.push(' beq main_loop');
   out.push(' lda prep_ready');
@@ -263,6 +632,8 @@ function buildSource(d){
   out.push(' lda #$01');
   out.push(' sta main_busy');
   out.push(' jsr prepare_requested');
+  out.push(' jsr prepare_colors_requested');
+  out.push(' jsr build_sparse_colors');
   out.push(' lda #$00');
   out.push(' sta main_busy');
   out.push(' lda #$01');
@@ -277,10 +648,63 @@ function buildSource(d){
   out.push(' pha');
   out.push(' lda #$01');
   out.push(' sta $d019');
+  if(d.group155){
+    out.push(' inc $c000');
+    out.push(' bne group162_irq_no_carry');
+    out.push(' inc $c001');
+    out.push('group162_irq_no_carry');
+  }
+  if(gearCoupled){
+    // Save map position at start of this IRQ. The glyph must only count
+    // a tick after the map actually advances a pixel, including busy IRQs.
+    out.push(' lda fine_pos');
+    out.push(' sta gear_previous_fine');
+  } else if(hasAnyAnim){
+    if(d.fastGroups.length)out.push(' jsr animate_chars_fast_groups');
+    if(d.nativeAnimations.length)out.push(' jsr animate_chars_native');
+  }
+  // TEST155: group update once per PAL raster IRQ, independent of Map Scroll.
+  if(d.group155){
+    out.push(' jsr group155_tick');
+    out.push(' inc $c002');
+    out.push(' bne group162_group_no_carry');
+    out.push(' inc $c003');
+    out.push('group162_group_no_carry');
+    out.push(' inc $c004');
+    // TEST163: $C004 reports pixel phase, not just the number of IRQ updates.
+    if(d.group155.widthTiles>2)out.push(' inc $c004');
+    out.push(' lda $c004');
+    out.push(' and #$3f');
+    out.push(' sta $c004');
+  }
+  // Remaining color updates are spread over subsequent raster IRQs.
+  out.push(' lda patch_pending');
+  out.push(' beq irq_color_idle');
+  out.push(' jsr commit_sparse_colors');
+  out.push('irq_color_idle');
   out.push(' lda main_busy');
-  out.push(' bne irq_skip_tick');
+  out.push(' beq irq_normal_tick');
+  out.push(' lda fast_prefetch');
+  out.push(' beq irq_skip_tick');
+  out.push(' jsr fast_busy_fine_tick');
+  out.push(' jmp irq_skip_tick');
+  out.push('irq_normal_tick');
   out.push(' jsr frame_tick');
   out.push('irq_skip_tick');
+  if(gearCoupled){
+    out.push(' lda fine_pos');
+    out.push(' cmp gear_previous_fine');
+    out.push(' beq irq_gear_map_wait');
+    // Native animation counters (1..255) now count accepted map pixels;
+    // the type, direction, and ticks chosen in the editor are unchanged.
+    out.push(' inc gear_advanced_count');
+    if(d.fastGroups.length)out.push(' jsr animate_chars_fast_groups');
+    if(d.nativeAnimations.length)out.push(' jsr animate_chars_native');
+    out.push(' jmp irq_gear_done');
+    out.push('irq_gear_map_wait');
+    out.push(' inc gear_wait_count');
+    out.push('irq_gear_done');
+  }
   out.push(' pla');
   out.push(' tay');
   out.push(' pla');
@@ -288,11 +712,377 @@ function buildSource(d){
   out.push(' pla');
   out.push(' rti');
   out.push('');
+  // TEST142: one countdown per contiguous run; direct absolute indexed
+  // charset bytes. The loop always rotates a byte identically to the stock
+  // code, but avoids the 5-byte record dispatcher and per-row indirection.
+  if(d.fastGroups.length){
+    out.push('animate_chars_fast_groups');
+    for(var qg=0;qg<d.fastGroups.length;qg++)out.push(' jsr fast_group_tick_'+qg);
+    out.push(' rts');
+    out.push('');
+    for(var qg=0;qg<d.fastGroups.length;qg++){
+      var gr=d.fastGroups[qg],base=(gr.bank===2?0x3800:0x3000)+gr.start*8;
+      var total=gr.count*8;
+      out.push('fast_group_tick_'+qg);
+      out.push(' dec fast_group_counter_'+qg);
+      // TEST147: a 240+ char group may exceed the 6502 relative-branch range.
+      if(hasRealScroll){
+        out.push(' bne fast_group_done_'+qg); // unchanged TEST138 code
+      }else{
+        // TEST147: compact early return, avoids long relative jumps.
+        out.push(' beq fast_group_run_'+qg);
+        out.push(' rts');
+        out.push('fast_group_run_'+qg);
+      }
+      out.push(' lda #$'+hex(gr.ticks));
+      out.push(' sta fast_group_counter_'+qg);
+      for(var chOff=0,piece=0;chOff<total;piece++){
+        // TEST143: vertical groups advance in CHAR strides of eight bytes;
+        // each source row stays inside the original glyph's 8x8 tile.
+        // Limit a chunk to 32 chars: X wraps after 256 bytes, no extra RAM.
+        var vertical=(gr.type===2||gr.type===3);
+        var count=Math.min(256,total-chOff),addr=base+chOff;
+        out.push(' ldx #$00');
+        out.push('fast_group_loop_'+qg+'_'+piece);
+        if(vertical){
+          out.push(' lda $'+hex(addr+(gr.type===2?0:7),4)+',x');
+          out.push(' sta anim_temp');
+          if(gr.type===2){
+            for(var row=0;row<7;row++){
+              out.push(' lda $'+hex(addr+row+1,4)+',x');
+              out.push(' sta $'+hex(addr+row,4)+',x');
+            }
+            out.push(' lda anim_temp');
+            out.push(' sta $'+hex(addr+7,4)+',x');
+          }else{
+            for(var row=7;row>=1;row--){
+              out.push(' lda $'+hex(addr+row-1,4)+',x');
+              out.push(' sta $'+hex(addr+row,4)+',x');
+            }
+            out.push(' lda anim_temp');
+            out.push(' sta $'+hex(addr,4)+',x');
+          }
+          out.push(' txa');
+          out.push(' clc');
+          out.push(' adc #$08');
+          out.push(' tax');
+          if(count!==256)out.push(' cpx #$'+hex(count));
+          out.push(' bne fast_group_loop_'+qg+'_'+piece);
+          chOff+=count;
+          continue;
+        }
+        out.push(' lda $'+hex(addr,4)+',x');
+        if(gr.type===0){
+          // (a << 1) | (a >> 7): ASL carry is the original high bit.
+          out.push(' asl');
+          out.push(' adc #$00');
+        }else if(gr.type===1){
+          // (a >> 1) | ((a & 1) << 7): LSR carry is original low bit.
+          out.push(' lsr');
+          out.push(' bcc fast_group_no_hi_'+qg+'_'+piece);
+          out.push(' ora #$80');
+          out.push('fast_group_no_hi_'+qg+'_'+piece);
+        }else{
+          out.push(' eor #$ff');
+        }
+        out.push(' sta $'+hex(addr,4)+',x');
+        out.push(' inx');
+        if(count!==256)out.push(' cpx #$'+hex(count));
+        out.push(' bne fast_group_loop_'+qg+'_'+piece);
+        chOff+=count;
+      }
+      out.push('fast_group_done_'+qg);
+      out.push(' rts');
+      out.push('fast_group_counter_'+qg);
+      out.push('!byte $'+hex(gr.ticks));
+      out.push('');
+    }
+  }
+  // TEST164: all other rectangular UP groups use the compact one-charset engine.
+  // The exact TEST155 2x8/1T legacy path remains byte-for-byte unchanged.
+  if(d.group155 && !(d.group155.widthTiles===2 && d.group155.heightTiles===8 && d.group155.ticksPerFrame===1)){
+    out.push('group155_tick');
+    // TEST164: positive speed values >1 count PAL IRQs; 1T is the old fast path.
+    if(d.group155.ticksPerFrame>1){
+      out.push(' dec group164_tick_counter');
+      out.push(' beq group164_do_step');
+      out.push(' rts');
+      out.push('group164_do_step');
+      out.push(' lda #$'+hex(d.group155.ticksPerFrame));
+      out.push(' sta group164_tick_counter');
+    }
+    if(d.group155.hasProtected){
+      // TEST164: phase 0,2,4... modulo the actual height in scanlines.
+      var lines164=d.group155.heightTiles*8;
+      out.push(' inc group161_phase');
+      out.push(' inc group161_phase');
+      if(lines164!==256){
+        if((lines164&(lines164-1))===0){
+          out.push(' lda group161_phase');
+          out.push(' and #$'+hex(lines164-1));
+          out.push(' sta group161_phase');
+        }else{
+          out.push(' lda group161_phase');
+          out.push(' cmp #$'+hex(lines164));
+          out.push(' bne group164_phase_done');
+          out.push(' lda #$00');
+          out.push(' sta group161_phase');
+          out.push('group164_phase_done');
+        }
+      }
+    }
+    out.push(' jmp group161_tick_external');
+    if(d.group155.ticksPerFrame>1){out.push('group164_tick_counter');out.push('!byte $'+hex(d.group155.ticksPerFrame));}
+    if(d.group155.hasProtected){out.push('group161_phase');out.push('!byte $00');}
+    out.push('');
+  }
+  // TEST155: dynamic scroll UP across both 8-character columns (16x64 pixels).
+  // Y holds the current 0..63 phase. Two duplicated 64-byte source columns
+  // allow absolute-indexed loads with NO per-row modulo calculations.
+  if(d.group155 && d.group155.widthTiles===2 && d.group155.heightTiles===8 && d.group155.ticksPerFrame===1){
+    var gg155=d.group155,bb155=(gg155.bank===2?0x3800:0x3000);
+    out.push('group155_tick');
+    out.push(' inc group155_phase');
+    out.push(' lda group155_phase');
+    out.push(' and #$3f');
+    out.push(' sta group155_phase');
+    out.push(' tay');
+    for(var cx155=0;cx155<2;cx155++)for(var cy155=0;cy155<8;cy155++){
+      if(gg155.protectedCells[cx155][cy155])continue;
+      var code155=gg155.codes[cx155][cy155],dst155=bb155+code155*8;
+      // Reuse the original 64-byte source doubled to 128 bytes. Load 8
+      // adjacent bytes via Y while writing the destination tile via X.
+      // Source offset (phase 0..63)+(row*8 0..56)+7 <=126; no overflow.
+      out.push(' lda group155_phase');
+      if(cy155){out.push(' clc');out.push(' adc #$'+hex(cy155*8));}
+      out.push(' tay');
+      out.push(' ldx #$00');
+      out.push('group155_loop_'+cx155+'_'+cy155);
+      out.push(' lda group155_col'+cx155+'_source,y');
+      out.push(' sta $'+hex(dst155,4)+',x');
+      out.push(' iny');
+      out.push(' inx');
+      out.push(' cpx #$08');
+      out.push(' bne group155_loop_'+cx155+'_'+cy155);
+    }
+    out.push(' rts');
+    out.push('group155_phase');out.push('!byte $00');out.push('');
+  }
+  // TEST128: native LVLLVL / JAMES character animation, executed once per IRQ,
+  // independently from TEST77's frame_tick and main_busy. No changes to scroll.
+  // Stock semantics: decrement tick counter, then rotate glyph bitmap left/right,
+  // move rows up/down, or complement bytes for blink. Both banks keep ticking
+  // in parallel so changing charset bank doesn't reset animation phase.
+  if(d.nativeAnimations.length){
+    out.push('animate_chars_native');
+    out.push(' lda #<animated_chars_native_table');
+    out.push(' sta anim_ptr_lo');
+    out.push(' lda #>animated_chars_native_table');
+    out.push(' sta anim_ptr_hi');
+    out.push('anim_char_start');
+    out.push(' ldy #$00');
+    out.push(' lda (anim_ptr_lo),y');
+    out.push(' beq animate_chars_native_done');
+    out.push(' ldy #$01');
+    out.push(' lda (anim_ptr_lo),y');
+    out.push(' sec');
+    out.push(' sbc #$01');
+    out.push(' sta (anim_ptr_lo),y');
+    out.push(' bne next_anim_char');
+    out.push(' ldy #$00');
+    out.push(' lda (anim_ptr_lo),y');
+    out.push(' iny');
+    out.push(' sta (anim_ptr_lo),y');
+    out.push(' iny');
+    out.push(' lda (anim_ptr_lo),y');
+    out.push(' sta anim_dest_lo');
+    out.push(' iny');
+    out.push(' lda (anim_ptr_lo),y');
+    out.push(' sta anim_dest_hi');
+    out.push(' iny');
+    out.push(' lda (anim_ptr_lo),y');
+    out.push(' cmp #$00');
+    out.push(' bne anim_type_1');
+    out.push(' jsr scroll_char_left_native');
+    out.push(' jmp next_anim_char');
+    out.push('anim_type_1');
+    out.push(' cmp #$01');
+    out.push(' bne anim_type_2');
+    out.push(' jsr scroll_char_right_native');
+    out.push(' jmp next_anim_char');
+    out.push('anim_type_2');
+    out.push(' cmp #$02');
+    out.push(' bne anim_type_3');
+    out.push(' jsr scroll_char_up_native');
+    out.push(' jmp next_anim_char');
+    out.push('anim_type_3');
+    out.push(' cmp #$03');
+    out.push(' bne anim_type_4');
+    out.push(' jsr scroll_char_down_native');
+    out.push(' jmp next_anim_char');
+    out.push('anim_type_4');
+    out.push(' jsr blink_char_native');
+    out.push('next_anim_char');
+    out.push(' clc');
+    out.push(' lda anim_ptr_lo');
+    out.push(' adc #$05');
+    out.push(' sta anim_ptr_lo');
+    out.push(' lda anim_ptr_hi');
+    out.push(' adc #$00');
+    out.push(' sta anim_ptr_hi');
+    out.push(' jmp anim_char_start');
+    out.push('animate_chars_native_done');
+    out.push(' rts');
+    out.push('');
+    out.push('blink_char_native');
+    out.push(' ldy #$07');
+    out.push('blink_char_loop');
+    out.push(' lda (anim_dest_lo),y');
+    out.push(' eor #$ff');
+    out.push(' sta (anim_dest_lo),y');
+    out.push(' dey');
+    out.push(' bpl blink_char_loop');
+    out.push(' rts');
+    out.push('');
+    out.push('scroll_char_left_native');
+    out.push(' ldy #$07');
+    out.push('scroll_char_left_loop');
+    out.push(' lda (anim_dest_lo),y');
+    out.push(' asl');
+    out.push(' lda (anim_dest_lo),y');
+    out.push(' rol');
+    out.push(' sta (anim_dest_lo),y');
+    out.push(' dey');
+    out.push(' bpl scroll_char_left_loop');
+    out.push(' rts');
+    out.push('');
+    out.push('scroll_char_right_native');
+    out.push(' ldy #$07');
+    out.push('scroll_char_right_loop');
+    out.push(' lda (anim_dest_lo),y');
+    out.push(' lsr');
+    out.push(' lda (anim_dest_lo),y');
+    out.push(' ror');
+    out.push(' sta (anim_dest_lo),y');
+    out.push(' dey');
+    out.push(' bpl scroll_char_right_loop');
+    out.push(' rts');
+    out.push('');
+    out.push('scroll_char_up_native');
+    out.push(' ldy #$00');
+    out.push(' lda (anim_dest_lo),y');
+    out.push(' sta anim_temp');
+    out.push(' ldx #$07');
+    out.push('scroll_char_up_loop');
+    out.push(' iny');
+    out.push(' lda (anim_dest_lo),y');
+    out.push(' dey');
+    out.push(' sta (anim_dest_lo),y');
+    out.push(' iny');
+    out.push(' dex');
+    out.push(' bne scroll_char_up_loop');
+    out.push(' lda anim_temp');
+    out.push(' sta (anim_dest_lo),y');
+    out.push(' rts');
+    out.push('');
+    out.push('scroll_char_down_native');
+    out.push(' ldy #$07');
+    out.push(' lda (anim_dest_lo),y');
+    out.push(' sta anim_temp');
+    out.push(' ldx #$07');
+    out.push('scroll_char_down_loop');
+    out.push(' dey');
+    out.push(' lda (anim_dest_lo),y');
+    out.push(' iny');
+    out.push(' sta (anim_dest_lo),y');
+    out.push(' dey');
+    out.push(' dex');
+    out.push(' bne scroll_char_down_loop');
+    out.push(' lda anim_temp');
+    out.push(' sta (anim_dest_lo),y');
+    out.push(' rts');
+    out.push('');
+  }
+  // TEST135: busy IRQ may advance ONLY the VIC's fine-scroll bits; it cannot
+  // use step_dispatch or apply_scroll_regs (both share tmp_byte with main).
+  // No new coarse-buffer request / pointer modification during preparation.
+  // TEST138: On an entirely periodic 8x8 uniform map there is no reason to
+  // build and swap an IDENTICAL coarse screen. Wrap fine bits every 8 ticks,
+  // with no buffer wait. The gear still uses actual fine_pos progress.
+  if(uniformFastContent){
+    out.push('uniform_fast_step');
+    out.push(' lda scroll_type');
+    out.push(' cmp #$01');
+    out.push(' beq uniform_fast_dec');
+    out.push(' cmp #$03');
+    out.push(' beq uniform_fast_dec');
+    out.push(' inc fine_pos');
+    out.push(' jmp uniform_fast_mask');
+    out.push('uniform_fast_dec');
+    out.push(' dec fine_pos');
+    out.push('uniform_fast_mask');
+    out.push(' lda fine_pos');
+    out.push(' and #$07');
+    out.push(' sta fine_pos');
+    out.push(' jmp apply_scroll_regs');
+    out.push('');
+  }
+  out.push('fast_busy_fine_tick');
+  out.push(' dec step_counter');
+  out.push(' bne fast_busy_done');
+  out.push(' lda ticks_per_step');
+  out.push(' sta step_counter');
+  out.push(' lda prep_request');
+  out.push(' beq fast_busy_done');
+  out.push(' lda prep_target_fine');
+  out.push(' eor #$07');
+  out.push(' cmp fine_pos');
+  out.push(' beq fast_busy_done');
+  out.push(' lda scroll_type');
+  out.push(' cmp #$01');
+  out.push(' beq fast_busy_dec_vertical');
+  out.push(' cmp #$03');
+  out.push(' beq fast_busy_dec_horizontal');
+  out.push(' cmp #$02');
+  out.push(' beq fast_busy_inc_vertical');
+  out.push(' inc fine_pos');
+  out.push(' jmp fast_busy_horizontal');
+  out.push('fast_busy_dec_horizontal');
+  out.push(' dec fine_pos');
+  out.push(' jmp fast_busy_horizontal');
+  out.push('fast_busy_inc_vertical');
+  out.push(' inc fine_pos');
+  out.push(' jmp fast_busy_vertical');
+  out.push('fast_busy_dec_vertical');
+  out.push(' dec fine_pos');
+  out.push('fast_busy_vertical');
+  out.push(' ldx current_frame');
+  out.push(' lda fine_pos');
+  out.push(' and #$07');
+  out.push(' ora d011_base_table,x');
+  out.push(' sta $d011');
+  out.push(' rts');
+  out.push('fast_busy_horizontal');
+  out.push(' ldx current_frame');
+  out.push(' lda fine_pos');
+  out.push(' and #$07');
+  out.push(' ora d016_horizontal_base_table,x');
+  out.push(' sta $d016');
+  out.push('fast_busy_done');
+  out.push(' rts');
+  out.push('');
   out.push('frame_tick');
   out.push(' lda transition_request');
   out.push(' beq frame_tick_timer');
   out.push(' lda transition_ready');
-  out.push(' beq frame_tick_done');
+  if(hasRealScroll){
+    out.push(' beq frame_tick_done'); // byte-identical TEST138 path
+  } else {
+    // TEST147: avoid relative-branch overflow in the grouped no-scroll player.
+    out.push(' bne frame_tick_commit_147');
+    out.push(' jmp frame_tick_done');
+    out.push('frame_tick_commit_147');
+  }
   out.push(' jsr commit_hidden_frame');
   out.push(' rts');
   out.push('frame_tick_timer');
@@ -313,7 +1103,15 @@ function buildSource(d){
     out.push(' sta frame_remaining');
     out.push(' lda duration_hi_table,x');
     out.push(' sta frame_remaining_hi');
-    out.push(' rts');
+    // TEST137: For a single-frame fast 1T Map Scroll, frame-duration rollover
+    // must not drop the scroll step. The native char IRQ always ticks, so
+    // skipping this frame_tick_scroll made a periodic lateral-only frame.
+    // Preserve the original duration behavior in all non-1T configurations.
+    if(fastColorOnePass){
+      out.push(' jmp frame_tick_scroll');
+    } else {
+      out.push(' rts');
+    }
   } else {
     out.push(' jsr request_next_frame');
     out.push(' rts');
@@ -324,6 +1122,32 @@ function buildSource(d){
   out.push(' beq frame_tick_done');
   out.push(' dec step_counter');
   out.push(' bne frame_tick_done');
+  if(uniformFastContent){
+    out.push(' lda ticks_per_step');
+    out.push(' sta step_counter');
+    out.push(' jsr uniform_fast_step');
+    out.push(' rts');
+  }
+  out.push(' lda fast_prefetch');
+  out.push(' beq frame_tick_old_prep');
+  // With prefetch, DO NOT commit the prepared screen before the 8th pixel.
+  // Continue 1px each IRQ, then swap when reaching prep_target_fine.
+  out.push(' lda ticks_per_step');
+  out.push(' sta step_counter');
+  out.push(' lda prep_request');
+  out.push(' beq frame_tick_new_step');
+  out.push(' lda prep_target_fine');
+  out.push(' eor #$07');
+  out.push(' cmp fine_pos');
+  out.push(' bne frame_tick_fast_advance');
+  out.push(' lda prep_ready');
+  out.push(' beq frame_tick_prep_wait');
+  out.push(' jsr commit_prepared');
+  out.push(' rts');
+  out.push('frame_tick_fast_advance');
+  out.push(' jsr step_dispatch');
+  out.push(' rts');
+  out.push('frame_tick_old_prep');
   out.push(' lda prep_request');
   out.push(' beq frame_tick_new_step');
   out.push(' lda prep_ready');
@@ -423,6 +1247,25 @@ function buildSource(d){
   out.push(' lda pixels_table,x');
   out.push(' sta pixels_per_step');
   out.push(' lda #$00');
+  out.push(' sta fast_prefetch');
+  // The first isolated optimization is intentionally scoped to single-frame
+  // 8x8 standard scrolls (UP/DOWN/LEFT/RIGHT), 1 pixel and 1 tick per step.
+  if(f.length===1){
+    out.push(' lda scroll_type');
+    out.push(' beq load_no_fast_prefetch');
+    out.push(' cmp #$05');
+    out.push(' bcs load_no_fast_prefetch');
+    out.push(' lda ticks_per_step');
+    out.push(' cmp #$01');
+    out.push(' bne load_no_fast_prefetch');
+    out.push(' lda pixels_per_step');
+    out.push(' cmp #$01');
+    out.push(' bne load_no_fast_prefetch');
+    out.push(' lda #$01');
+    out.push(' sta fast_prefetch');
+    out.push('load_no_fast_prefetch');
+  }
+  out.push(' lda #$00');
   out.push(' sta ping_pos_lo');
   out.push(' sta ping_pos_hi');
   out.push(' sta ping_reverse');
@@ -440,6 +1283,12 @@ function buildSource(d){
   out.push(' ldx current_frame');
   out.push(' lda bg_table,x');
   out.push(' sta $d021');
+  if(d.ecm){
+    out.push(' ldx current_frame');
+    out.push(' lda bg2_table,x');out.push(' sta $d022');
+    out.push(' lda bg3_table,x');out.push(' sta $d023');
+    out.push(' lda bg4_table,x');out.push(' sta $d024');
+  }
   out.push(' lda border_table,x');
   out.push(' sta $d020');
   out.push(' jsr show_blank_stage');
@@ -450,6 +1299,7 @@ function buildSource(d){
   out.push(' lda frame_ptr_hi,x');
   out.push(' sta src_hi');
   out.push(' jsr copy_frame_to_screens');
+  out.push(' jsr copy_frame_colors_to_screens');
   out.push(' lda #$04');
   out.push(' sta front_hi');
   out.push(' lda #$08');
@@ -457,12 +1307,18 @@ function buildSource(d){
   out.push(' ldx current_frame');
   out.push(' lda bg_table,x');
   out.push(' sta $d021');
+  if(d.ecm){
+    out.push(' ldx current_frame');
+    out.push(' lda bg2_table,x');out.push(' sta $d022');
+    out.push(' lda bg3_table,x');out.push(' sta $d023');
+    out.push(' lda bg4_table,x');out.push(' sta $d024');
+  }
   out.push(' lda border_table,x');
   out.push(' sta $d020');
   out.push(' lda fg_table,x');
   out.push(' sta active_fg');
   out.push(' sta pending_fg');
-  out.push(' jsr fill_color_ram');
+  out.push(' jsr copy_color_front_to_ram');
   out.push(' lda scroll_type');
   out.push(' cmp #$0d');
   out.push(' bcc load_no_movein_init');
@@ -517,6 +1373,7 @@ function buildSource(d){
   out.push('init_movein_position');
   out.push(' jsr set_ping_to_window_max');
   out.push(' jsr prepare_ping_screen');
+  out.push(' jsr prepare_colors_ping');
   out.push(' jsr swap_screens');
   out.push(' rts');
   out.push('');
@@ -543,11 +1400,7 @@ function buildSource(d){
   out.push(' jsr load_window_geometry');
   out.push(' lda fg_table,x');
   out.push(' sta pending_fg');
-  out.push(' lda transition_blank');
-  out.push(' beq hidden_skip_color_fill');
-  out.push(' lda pending_fg');
-  out.push(' jsr fill_color_ram');
-  out.push('hidden_skip_color_fill');
+  // TEST129: color RAM changes atomically at commit_hidden_frame, not during preparation.
   out.push(' lda scroll_type');
   out.push(' cmp #$0d');
   out.push(' bcc hidden_regular_frame');
@@ -555,12 +1408,15 @@ function buildSource(d){
   out.push(' bcs hidden_regular_frame');
   out.push(' jsr set_src_frame');
   out.push(' jsr copy_frame_to_back');
+  out.push(' jsr copy_frame_colors_to_back');
   out.push(' jsr set_ping_to_window_max');
   out.push(' jsr prepare_ping_screen');
+  out.push(' jsr prepare_colors_ping');
   out.push(' jmp hidden_set_fine');
   out.push('hidden_regular_frame');
   out.push(' jsr set_src_frame');
   out.push(' jsr copy_frame_to_back');
+  out.push(' jsr copy_frame_colors_to_back');
   out.push('hidden_set_fine');
   out.push(' lda scroll_type');
   out.push(' cmp #$01');
@@ -589,9 +1445,16 @@ function buildSource(d){
   out.push('');
   out.push('commit_hidden_frame');
   out.push(' jsr swap_screen_ptrs');
+  out.push(' jsr copy_color_front_to_ram');
   out.push(' ldx current_frame');
   out.push(' lda bg_table,x');
   out.push(' sta $d021');
+  if(d.ecm){
+    out.push(' ldx current_frame');
+    out.push(' lda bg2_table,x');out.push(' sta $d022');
+    out.push(' lda bg3_table,x');out.push(' sta $d023');
+    out.push(' lda bg4_table,x');out.push(' sta $d024');
+  }
   out.push(' lda border_table,x');
   out.push(' sta $d020');
   out.push(' lda pending_fg');
@@ -690,6 +1553,391 @@ function buildSource(d){
   out.push(' lda #$30');
   out.push(' ora charset_bits');
   out.push(' sta $d018');
+  out.push(' rts');
+  out.push('');
+  // TEST129. Mirror TEST77's tested scroll routines for the color plane.
+  // $0400/$0800 character screens are mirrored at $1000/$1400 as per-cell colors.
+  // No new scroll algorithms: same prepare_requested and ping routines, reused.
+  out.push('');
+  out.push('; TEST132 - bounded sparse color update (max 40 writes/IRQ).');
+  out.push('; $1800-$1fcf stores up to 1000 two-byte entries: screen offset low, (color << 2) | page.');
+  out.push('; Build in main loop after color backbuffer is fully staged, before prep_ready.');
+  out.push('build_sparse_colors');
+  out.push(' lda #$00');
+  out.push(' sta patch_ptr_lo');
+  out.push(' sta patch_src_lo');
+  out.push(' sta patch_count_lo');
+  out.push(' sta patch_count_hi');
+  out.push(' sta patch_chars_lo');
+  out.push(' sta patch_phase');
+  out.push(' lda back_hi');
+  out.push(' sta patch_chars_hi');
+  out.push(' lda #$18');
+  out.push(' sta patch_ptr_hi');
+  out.push(' lda back_hi');
+  out.push(' clc');
+  out.push(' adc #$0c');
+  out.push(' sta patch_src_hi');
+  out.push(' ldy #$00');
+  out.push('patch_scan_0');
+  if(!fastColorOnePass){
+  // TEST134: visibility comes from the actual C64 glyph bitmaps in both banks,
+  // not from TEST77's reserved empty-scroller code (which misses real space $20).
+  out.push(' lda (patch_chars_lo),y');
+  out.push(' tax');
+  out.push(' lda character_visibility_table,x');
+  out.push(' beq patch_pass_blank_0');
+  out.push(' lda patch_phase');
+  out.push(' bne patch_scan_next_0');
+  out.push(' jmp patch_pass_accept_0');
+  out.push('patch_pass_blank_0');
+  out.push(' lda patch_phase');
+  out.push(' beq patch_scan_next_0');
+  out.push('patch_pass_accept_0');
+  }
+  // C64 color RAM returns only a defined low nibble; ignore the floating high nibble.
+  out.push(' lda $d800,y');
+  out.push(' and #$0f');
+  out.push(' sta tmp_byte');
+  out.push(' lda (patch_src_lo),y');
+  out.push(' cmp tmp_byte');
+  out.push(' beq patch_scan_next_0');
+  out.push(' tax');
+  out.push(' tya');
+  out.push(' pha');
+  out.push(' ldy #$00');
+  out.push(' sta (patch_ptr_lo),y');
+  out.push(' iny');
+  out.push(' txa');
+  out.push(' asl');
+  out.push(' asl');
+  out.push(' ora #$00');
+  out.push(' sta (patch_ptr_lo),y');
+  out.push(' pla');
+  out.push(' tay');
+  out.push(' jsr patch_advance');
+  out.push('patch_scan_next_0');
+  out.push(' iny');
+  out.push(' bne patch_scan_0');
+  out.push(' inc patch_src_hi');
+  out.push(' inc patch_chars_hi');
+  out.push(' ldy #$00');
+  out.push('patch_scan_1');
+  if(!fastColorOnePass){
+  // TEST134: visibility comes from the actual C64 glyph bitmaps in both banks,
+  // not from TEST77's reserved empty-scroller code (which misses real space $20).
+  out.push(' lda (patch_chars_lo),y');
+  out.push(' tax');
+  out.push(' lda character_visibility_table,x');
+  out.push(' beq patch_pass_blank_1');
+  out.push(' lda patch_phase');
+  out.push(' bne patch_scan_next_1');
+  out.push(' jmp patch_pass_accept_1');
+  out.push('patch_pass_blank_1');
+  out.push(' lda patch_phase');
+  out.push(' beq patch_scan_next_1');
+  out.push('patch_pass_accept_1');
+  }
+  // C64 color RAM returns only a defined low nibble; ignore the floating high nibble.
+  out.push(' lda $d900,y');
+  out.push(' and #$0f');
+  out.push(' sta tmp_byte');
+  out.push(' lda (patch_src_lo),y');
+  out.push(' cmp tmp_byte');
+  out.push(' beq patch_scan_next_1');
+  out.push(' tax');
+  out.push(' tya');
+  out.push(' pha');
+  out.push(' ldy #$00');
+  out.push(' sta (patch_ptr_lo),y');
+  out.push(' iny');
+  out.push(' txa');
+  out.push(' asl');
+  out.push(' asl');
+  out.push(' ora #$01');
+  out.push(' sta (patch_ptr_lo),y');
+  out.push(' pla');
+  out.push(' tay');
+  out.push(' jsr patch_advance');
+  out.push('patch_scan_next_1');
+  out.push(' iny');
+  out.push(' bne patch_scan_1');
+  out.push(' inc patch_src_hi');
+  out.push(' inc patch_chars_hi');
+  out.push(' ldy #$00');
+  out.push('patch_scan_2');
+  if(!fastColorOnePass){
+  // TEST134: visibility comes from the actual C64 glyph bitmaps in both banks,
+  // not from TEST77's reserved empty-scroller code (which misses real space $20).
+  out.push(' lda (patch_chars_lo),y');
+  out.push(' tax');
+  out.push(' lda character_visibility_table,x');
+  out.push(' beq patch_pass_blank_2');
+  out.push(' lda patch_phase');
+  out.push(' bne patch_scan_next_2');
+  out.push(' jmp patch_pass_accept_2');
+  out.push('patch_pass_blank_2');
+  out.push(' lda patch_phase');
+  out.push(' beq patch_scan_next_2');
+  out.push('patch_pass_accept_2');
+  }
+  // C64 color RAM returns only a defined low nibble; ignore the floating high nibble.
+  out.push(' lda $da00,y');
+  out.push(' and #$0f');
+  out.push(' sta tmp_byte');
+  out.push(' lda (patch_src_lo),y');
+  out.push(' cmp tmp_byte');
+  out.push(' beq patch_scan_next_2');
+  out.push(' tax');
+  out.push(' tya');
+  out.push(' pha');
+  out.push(' ldy #$00');
+  out.push(' sta (patch_ptr_lo),y');
+  out.push(' iny');
+  out.push(' txa');
+  out.push(' asl');
+  out.push(' asl');
+  out.push(' ora #$02');
+  out.push(' sta (patch_ptr_lo),y');
+  out.push(' pla');
+  out.push(' tay');
+  out.push(' jsr patch_advance');
+  out.push('patch_scan_next_2');
+  out.push(' iny');
+  out.push(' bne patch_scan_2');
+  out.push(' inc patch_src_hi');
+  out.push(' inc patch_chars_hi');
+  out.push(' ldy #$00');
+  out.push('patch_scan_3');
+  if(!fastColorOnePass){
+  // TEST134: visibility comes from the actual C64 glyph bitmaps in both banks,
+  // not from TEST77's reserved empty-scroller code (which misses real space $20).
+  out.push(' lda (patch_chars_lo),y');
+  out.push(' tax');
+  out.push(' lda character_visibility_table,x');
+  out.push(' beq patch_pass_blank_3');
+  out.push(' lda patch_phase');
+  out.push(' bne patch_scan_next_3');
+  out.push(' jmp patch_pass_accept_3');
+  out.push('patch_pass_blank_3');
+  out.push(' lda patch_phase');
+  out.push(' beq patch_scan_next_3');
+  out.push('patch_pass_accept_3');
+  }
+  // C64 color RAM returns only a defined low nibble; ignore the floating high nibble.
+  out.push(' lda $db00,y');
+  out.push(' and #$0f');
+  out.push(' sta tmp_byte');
+  out.push(' lda (patch_src_lo),y');
+  out.push(' cmp tmp_byte');
+  out.push(' beq patch_scan_next_3');
+  out.push(' tax');
+  out.push(' tya');
+  out.push(' pha');
+  out.push(' ldy #$00');
+  out.push(' sta (patch_ptr_lo),y');
+  out.push(' iny');
+  out.push(' txa');
+  out.push(' asl');
+  out.push(' asl');
+  out.push(' ora #$03');
+  out.push(' sta (patch_ptr_lo),y');
+  out.push(' pla');
+  out.push(' tay');
+  out.push(' jsr patch_advance');
+  out.push('patch_scan_next_3');
+  out.push(' iny');
+  out.push(' cpy #$e8');
+  out.push(' bne patch_scan_3');
+  if(!fastColorOnePass){
+  out.push(' lda patch_phase');
+  out.push(' bne patch_scan_finish');
+  out.push(' inc patch_phase');
+  out.push(' lda back_hi');
+  out.push(' sta patch_chars_hi');
+  out.push(' clc');
+  out.push(' adc #$0c');
+  out.push(' sta patch_src_hi');
+  out.push(' ldy #$00');
+  out.push(' jmp patch_scan_0');
+  }
+  out.push('patch_scan_finish');
+  out.push(' rts');
+  out.push('patch_advance');
+  out.push(' clc');
+  out.push(' lda patch_ptr_lo');
+  out.push(' adc #$02');
+  out.push(' sta patch_ptr_lo');
+  out.push(' bcc patch_advance_no_page');
+  out.push(' inc patch_ptr_hi');
+  out.push('patch_advance_no_page');
+  out.push(' inc patch_count_lo');
+  out.push(' bne patch_advance_done');
+  out.push(' inc patch_count_hi');
+  out.push('patch_advance_done');
+  out.push(' rts');
+  out.push('begin_sparse_colors');
+  out.push(' lda #$00');
+  out.push(' sta patch_ptr_lo');
+  out.push(' lda #$18');
+  out.push(' sta patch_ptr_hi');
+  out.push(' lda patch_count_lo');
+  out.push(' ora patch_count_hi');
+  out.push(' beq begin_sparse_done');
+  out.push(' lda #$01');
+  out.push(' sta patch_pending');
+  out.push(' jsr commit_sparse_colors');
+  out.push('begin_sparse_done');
+  out.push(' rts');
+  out.push('commit_sparse_colors');
+  out.push('; TEST132: bounded per-IRQ color updates; no expensive 1024-byte fallback.');
+  out.push(' lda #$28');
+  out.push(' sta patch_budget');
+  out.push('patch_commit_loop');
+  out.push(' lda patch_count_lo');
+  out.push(' ora patch_count_hi');
+  out.push(' beq patch_commit_done');
+  out.push(' ldy #$00');
+  out.push(' lda (patch_ptr_lo),y');
+  out.push(' sta patch_dst_lo');
+  out.push(' iny');
+  out.push(' lda (patch_ptr_lo),y');
+  out.push(' pha');
+  out.push(' and #$03');
+  out.push(' clc');
+  out.push(' adc #$d8');
+  out.push(' sta patch_dst_hi');
+  out.push(' pla');
+  out.push(' lsr');
+  out.push(' lsr');
+  out.push(' ldy #$00');
+  out.push(' sta (patch_dst_lo),y');
+  out.push(' clc');
+  out.push(' lda patch_ptr_lo');
+  out.push(' adc #$02');
+  out.push(' sta patch_ptr_lo');
+  out.push(' bcc patch_commit_no_page');
+  out.push(' inc patch_ptr_hi');
+  out.push('patch_commit_no_page');
+  out.push(' lda patch_count_lo');
+  out.push(' bne patch_commit_no_borrow');
+  out.push(' dec patch_count_hi');
+  out.push('patch_commit_no_borrow');
+  out.push(' dec patch_count_lo');
+  out.push(' dec patch_budget');
+  out.push(' bne patch_commit_loop');
+  out.push(' lda patch_count_lo');
+  out.push(' ora patch_count_hi');
+  out.push(' beq patch_commit_done');
+  out.push(' rts');
+  out.push('patch_commit_done');
+  out.push(' lda #$00');
+  out.push(' sta patch_pending');
+  out.push(' rts');
+  out.push('');
+  out.push('enter_color_plane');
+  out.push(' lda front_hi');
+  out.push(' sta color_saved_front');
+  out.push(' lda back_hi');
+  out.push(' sta color_saved_back');
+  out.push(' lda blank_char');
+  out.push(' sta color_saved_blank');
+  out.push(' lda #$00');
+  out.push(' sta blank_char');
+  out.push(' lda front_hi');
+  out.push(' clc');
+  out.push(' adc #$0c');
+  out.push(' sta front_hi');
+  out.push(' lda back_hi');
+  out.push(' clc');
+  out.push(' adc #$0c');
+  out.push(' sta back_hi');
+  out.push(' lda #$01');
+  out.push(' sta color_mode');
+  out.push(' rts');
+  out.push('exit_color_plane');
+  out.push(' lda #$00');
+  out.push(' sta color_mode');
+  out.push(' lda color_saved_front');
+  out.push(' sta front_hi');
+  out.push(' lda color_saved_back');
+  out.push(' sta back_hi');
+  out.push(' lda color_saved_blank');
+  out.push(' sta blank_char');
+  out.push(' rts');
+  out.push('prepare_colors_requested');
+  out.push(' jsr enter_color_plane');
+  out.push(' jsr prepare_requested');
+  out.push(' jmp exit_color_plane');
+  out.push('prepare_colors_ping');
+  out.push(' jsr enter_color_plane');
+  out.push(' jsr prepare_ping_screen');
+  out.push(' jmp exit_color_plane');
+  out.push('copy_frame_colors_to_back');
+  out.push(' jsr enter_color_plane');
+  out.push(' jsr set_src_frame');
+  out.push(' jsr copy_frame_to_back');
+  out.push(' jmp exit_color_plane');
+  out.push('copy_frame_colors_to_screens');
+  out.push(' ldx current_frame');
+  out.push(' lda frame_color_ptr_lo,x');
+  out.push(' sta src_lo');
+  out.push(' lda frame_color_ptr_hi,x');
+  out.push(' sta src_hi');
+  out.push(' ldy #$00');
+  out.push('color_frame_p0');
+  out.push(' lda (src_lo),y');
+  out.push(' sta $1000,y');
+  out.push(' sta $1400,y');
+  out.push(' iny');
+  out.push(' bne color_frame_p0');
+  out.push(' inc src_hi');
+  out.push(' ldy #$00');
+  out.push('color_frame_p1');
+  out.push(' lda (src_lo),y');
+  out.push(' sta $1100,y');
+  out.push(' sta $1500,y');
+  out.push(' iny');
+  out.push(' bne color_frame_p1');
+  out.push(' inc src_hi');
+  out.push(' ldy #$00');
+  out.push('color_frame_p2');
+  out.push(' lda (src_lo),y');
+  out.push(' sta $1200,y');
+  out.push(' sta $1600,y');
+  out.push(' iny');
+  out.push(' bne color_frame_p2');
+  out.push(' inc src_hi');
+  out.push(' ldy #$00');
+  out.push('color_frame_p3');
+  out.push(' lda (src_lo),y');
+  out.push(' sta $1300,y');
+  out.push(' sta $1700,y');
+  out.push(' iny');
+  out.push(' cpy #$e8');
+  out.push(' bne color_frame_p3');
+  out.push(' rts');
+  // Fixed-address copy avoids IO-indirect reads and can run safely at bottom IRQ.
+  out.push('copy_color_front_to_ram');
+  out.push(' lda front_hi');
+  out.push(' cmp #$04');
+  out.push(' bne color_ram_from_1400');
+  out.push(' ldx #$00');
+  out.push('color_ram_from_1000_loop');
+  out.push(' lda $1000,x');out.push(' sta $d800,x');
+  out.push(' lda $1100,x');out.push(' sta $d900,x');
+  out.push(' lda $1200,x');out.push(' sta $da00,x');
+  out.push(' lda $1300,x');out.push(' sta $db00,x');
+  out.push(' inx');out.push(' bne color_ram_from_1000_loop');
+  out.push(' rts');
+  out.push('color_ram_from_1400');
+  out.push(' ldx #$00');
+  out.push('color_ram_from_1400_loop');
+  out.push(' lda $1400,x');out.push(' sta $d800,x');
+  out.push(' lda $1500,x');out.push(' sta $d900,x');
+  out.push(' lda $1600,x');out.push(' sta $da00,x');
+  out.push(' lda $1700,x');out.push(' sta $db00,x');
+  out.push(' inx');out.push(' bne color_ram_from_1400_loop');
   out.push(' rts');
   out.push('');
   out.push('fill_color_ram');
@@ -802,6 +2050,7 @@ function buildSource(d){
   out.push('');
   out.push('commit_prepared');
   out.push(' jsr swap_screens');
+  out.push(' jsr begin_sparse_colors');
   out.push(' lda prep_target_fine');
   out.push(' sta fine_pos');
   out.push(' jsr apply_scroll_regs');
@@ -898,8 +2147,16 @@ function buildSource(d){
   out.push(' beq step_up_wait');
   out.push(' dec fine_pos');
   out.push(' jsr apply_scroll_regs');
+  out.push(' lda fast_prefetch');
+  out.push(' beq step_up_old_prepare');
+  out.push(' lda fine_pos');
+  out.push(' cmp #$06');
+  out.push(' bne step_up_done');
+  out.push(' jmp step_up_do_prepare');
+  out.push('step_up_old_prepare');
   out.push(' lda fine_pos');
   out.push(' bne step_up_done');
+  out.push('step_up_do_prepare');
   out.push(' lda #$01');
   out.push(' ldx #$07');
   out.push(' jsr request_prepare');
@@ -913,9 +2170,17 @@ function buildSource(d){
   out.push(' beq step_down_wait');
   out.push(' inc fine_pos');
   out.push(' jsr apply_scroll_regs');
+  out.push(' lda fast_prefetch');
+  out.push(' beq step_down_old_prepare');
+  out.push(' lda fine_pos');
+  out.push(' cmp #$01');
+  out.push(' bne step_down_done');
+  out.push(' jmp step_down_do_prepare');
+  out.push('step_down_old_prepare');
   out.push(' lda fine_pos');
   out.push(' cmp #$07');
   out.push(' bne step_down_done');
+  out.push('step_down_do_prepare');
   out.push(' lda #$02');
   out.push(' ldx #$00');
   out.push(' jsr request_prepare');
@@ -928,8 +2193,16 @@ function buildSource(d){
   out.push(' beq step_left_wait');
   out.push(' dec fine_pos');
   out.push(' jsr apply_scroll_regs');
+  out.push(' lda fast_prefetch');
+  out.push(' beq step_left_old_prepare');
+  out.push(' lda fine_pos');
+  out.push(' cmp #$06');
+  out.push(' bne step_left_done');
+  out.push(' jmp step_left_do_prepare');
+  out.push('step_left_old_prepare');
   out.push(' lda fine_pos');
   out.push(' bne step_left_done');
+  out.push('step_left_do_prepare');
   out.push(' lda #$03');
   out.push(' ldx #$07');
   out.push(' jsr request_prepare');
@@ -943,9 +2216,17 @@ function buildSource(d){
   out.push(' beq step_right_wait');
   out.push(' inc fine_pos');
   out.push(' jsr apply_scroll_regs');
+  out.push(' lda fast_prefetch');
+  out.push(' beq step_right_old_prepare');
+  out.push(' lda fine_pos');
+  out.push(' cmp #$01');
+  out.push(' bne step_right_done');
+  out.push(' jmp step_right_do_prepare');
+  out.push('step_right_old_prepare');
   out.push(' lda fine_pos');
   out.push(' cmp #$07');
   out.push(' bne step_right_done');
+  out.push('step_right_do_prepare');
   out.push(' lda #$04');
   out.push(' ldx #$00');
   out.push(' jsr request_prepare');
@@ -1275,6 +2556,14 @@ function buildSource(d){
   out.push('');
   out.push('set_src_frame');
   out.push(' ldx current_frame');
+  out.push(' lda color_mode');
+  out.push(' beq set_src_frame_screen');
+  out.push(' lda frame_color_ptr_lo,x');
+  out.push(' sta src_lo');
+  out.push(' lda frame_color_ptr_hi,x');
+  out.push(' sta src_hi');
+  out.push(' rts');
+  out.push('set_src_frame_screen');
   out.push(' lda frame_ptr_lo,x');
   out.push(' sta src_lo');
   out.push(' lda frame_ptr_hi,x');
@@ -1633,6 +2922,7 @@ function buildSource(d){
   emitNumericTable(out,'ticks_table',ticks);
   emitNumericTable(out,'pixels_table',px);
   emitNumericTable(out,'bg_table',bgs);
+  if(d.ecm){emitNumericTable(out,'bg2_table',bg2s);emitNumericTable(out,'bg3_table',bg3s);emitNumericTable(out,'bg4_table',bg4s);}
   emitNumericTable(out,'border_table',borders);
   emitNumericTable(out,'fg_table',fgs);
   emitNumericTable(out,'bank_table',banks);
@@ -1650,7 +2940,46 @@ function buildSource(d){
   emitNumericTable(out,'d016_horizontal_base_table',d016HorizontalBases);
   emitNumericTable(out,'frame_ptr_lo',ptrlo);
   emitNumericTable(out,'frame_ptr_hi',ptrhi);
+  // TEST130: LVLLVL's built-in assembler rejects forward label expressions
+  // in !byte (<frame_color_0 / >frame_color_0). The color data follows
+  // all 1000-byte screen frames and the optional emitted BANK-specific native
+  // animation records (5 bytes each) plus the terminating zero. TEST141
+  // counts exact records to avoid shifting C64 color pointers.
+  var animRecordCount=0;
+  for(var ra=0;ra<d.nativeAnimations.length;ra++){
+    if(d.nativeAnimations[ra].runtimeBankMask&1)animRecordCount++;
+    if(d.nativeAnimations[ra].runtimeBankMask&2)animRecordCount++;
+  }
+  var animRecordsSize=animRecordCount?(animRecordCount*5+1):0;
+  var firstColorAddr=0x4000+f.length*1000+animRecordsSize;
+  var colorPtrLo=[],colorPtrHi=[];
+  for(var ci=0;ci<f.length;ci++){
+    var colorAddr=firstColorAddr+ci*1000;
+    if(colorAddr+1000>0x10000)throw new Error('TEST130: datos de color exceden RAM C64 (64 KB). Reducir cantidad de frames.');
+    colorPtrLo.push(colorAddr&255);
+    colorPtrHi.push((colorAddr>>>8)&255);
+  }
+  emitNumericTable(out,'frame_color_ptr_lo',colorPtrLo);
+  emitNumericTable(out,'frame_color_ptr_hi',colorPtrHi);
+  // TEST134: treat any character without pixels in BOTH C64 banks as blank;
+  // animated characters always take priority even if their first bitmap is empty.
+  // This fixes the false classification of normal space ($20) as visible when
+  // blank_char is the reserved scroller character ($ff).
+  var animatedCharCodes={};
+  for(var avi=0;avi<allAnimatedCodes.length;avi++)animatedCharCodes[allAnimatedCodes[avi]]=true;
+  var charVisible=[];
+  for(var code=0;code<256;code++){
+    var visible=!!animatedCharCodes[code];
+    for(var row=0;row<8&&!visible;row++){
+      if(d.bank1[code*8+row]||d.bank2[code*8+row])visible=true;
+    }
+    charVisible.push(visible?1:0);
+  }
+  emitNumericTable(out,'character_visibility_table',charVisible);
   out.push('');
+  // TEST142: always record the end of generated code so accidental overflow
+  // into VIC charset $3000 cannot corrupt custom glyphs silently.
+  out.push('test142_code_end');
   out.push('*=$3000');
   out.push('charset_bank1');emitBytes(out,d.bank1);
   out.push('*=$3800');
@@ -1659,6 +2988,99 @@ function buildSource(d){
   for(var fi=0;fi<f.length;fi++){
     out.push('frame_screen_'+fi);emitBytes(out,f[fi].screen);
   }
+  if(d.nativeAnimations.length){
+    out.push('; Native LVLLVL animation records: ticks, mutable counter, absolute address, type.');
+    out.push('; BANK1 $3000, BANK2 $3800; equivalent motions in both charsets.');
+    out.push('animated_chars_native_table');
+    for(var ai=0;ai<d.nativeAnimations.length;ai++){
+      var an=d.nativeAnimations[ai];
+      for(var bi=0;bi<2;bi++){
+        if(!(an.runtimeBankMask&(1<<bi)))continue;
+        var charAddr=(bi?0x3800:0x3000)+(an.charCode*8);
+        out.push(bytesLine([an.ticks,an.ticks,charAddr&255,(charAddr>>>8)&255,an.type]));
+      }
+    }
+    out.push('!byte $00');
+  }
+  for(var fi=0;fi<f.length;fi++){
+    out.push('frame_color_'+fi);emitBytes(out,f[fi].colors);
+  }
+  if(d.group155 && d.group155.widthTiles===2 && d.group155.heightTiles===8 && d.group155.ticksPerFrame===1){
+    // Approved TEST155 2x8 source and assembly unchanged.
+    for(var cx155=0;cx155<2;cx155++){
+      out.push('group155_col'+cx155+'_source');
+      emitBytes(out,d.group155.columns[cx155].concat(d.group155.columns[cx155]));
+    }
+  }
+  if(d.group155 && !(d.group155.widthTiles===2 && d.group155.heightTiles===8 && d.group155.ticksPerFrame===1)){
+    // TEST161: single visible charset, 6502 direct operations. No copies of
+    // full fonts, and no character-bank switching or main-loop synchronization.
+    var g161=d.group155,base161=g161.bank===2?0x3800:0x3000;
+    var rows164=g161.heightTiles*8, colBytes164=rows164*2;
+    // Protected blank tiles require the immutable 64-row original column:
+    // their destination must remain blank, but the source must keep moving.
+    // Only in this case reserve 128 bytes per column (64 rows duplicated).
+    if(g161.hasProtected){
+      out.push('*=$4800');
+      for(var c161=0;c161<g161.widthTiles;c161++){
+        out.push('group161_col'+c161);
+        emitBytes(out,g161.columns[c161].concat(g161.columns[c161]));
+      }
+      // TEST164: place executable code exactly after variable-size source tables.
+      out.push('*=$'+hex(0x4800+g161.widthTiles*colBytes164,4));
+    }else{
+      // Fast in-place rotation: no original source tables at all.
+      out.push('*=$4800');
+    }
+    out.push('group161_tick_external');
+    if(g161.hasProtected){
+      out.push(' ldx group161_phase');
+      for(var cx161=0;cx161<g161.widthTiles;cx161++)for(var cy161=0;cy161<g161.heightTiles;cy161++){
+        if(g161.protectedCells[cx161][cy161])continue;
+        var dst161=base161+g161.codes[cx161][cy161]*8;
+        for(var row161=0;row161<8;row161++){
+          out.push(' lda $'+hex(0x4800+cx161*colBytes164+cy161*8+row161,4)+',x');
+          out.push(' sta $'+hex(dst161+row161,4));
+        }
+      }
+    }else{
+      // For each vertical column: preserve the first byte, shift all 64
+      // in-place (including tile boundaries), then wrap the saved byte.
+      // 8 cycles per byte moved. No phase LUT and zero runtime scratch buffers.
+      for(var cx161=0;cx161<g161.widthTiles;cx161++){
+        var first161=base161+g161.codes[cx161][0]*8;
+        // TEST163: cache first TWO scanlines, then rotate each column UP 2 px.
+        // Every one of 1024 destination bytes is written exactly once; no LUTs.
+        out.push(' lda $'+hex(first161,4));
+        out.push(' sta group161_temp');
+        out.push(' lda $'+hex(first161+1,4));
+        out.push(' sta group163_temp1');
+        for(var cy161=0;cy161<g161.heightTiles;cy161++){
+          var dst161=base161+g161.codes[cx161][cy161]*8;
+          for(var row161=0;row161<6;row161++){
+            out.push(' lda $'+hex(dst161+row161+2,4));
+            out.push(' sta $'+hex(dst161+row161,4));
+          }
+          if(cy161<g161.heightTiles-1){
+            var next161=base161+g161.codes[cx161][cy161+1]*8;
+            out.push(' lda $'+hex(next161,4));
+            out.push(' sta $'+hex(dst161+6,4));
+            out.push(' lda $'+hex(next161+1,4));
+            out.push(' sta $'+hex(dst161+7,4));
+          }else{
+            out.push(' lda group161_temp');
+            out.push(' sta $'+hex(dst161+6,4));
+            out.push(' lda group163_temp1');
+            out.push(' sta $'+hex(dst161+7,4));
+          }
+        }
+      }
+    }
+    out.push(' rts');
+    if(!g161.hasProtected){out.push('group161_temp');out.push('!byte $00');out.push('group163_temp1');out.push('!byte $00');}
+    out.push('group161_code_end');
+  }
+
   return out.join('\n');
 }
 function assemblePRG(self,source){
@@ -1668,6 +3090,13 @@ function assemblePRG(self,source){
     var msgs=[];if(result&&result.errors)for(var i=0;i<result.errors.length;i++)msgs.push(result.errors[i].message||String(result.errors[i]));
     throw new Error('Error ensamblando runtime TEST75'+(msgs.length?': '+msgs.join(' | '):'.'));
   }
+  // TEST142: protecting the $3000 charset is mandatory if runtime jobs grow.
+  if(assembler.labels&&assembler.labels.test142_code_end&&assembler.labels.test142_code_end.value>0x3000){
+    var fastOverflow=new Error('TEST142: runtime no entra antes de $3000 (limite charset).');
+    fastOverflow.fastCodeOverflow=true;throw fastOverflow;
+  }
+  if(assembler.labels&&assembler.labels.group161_code_end&&assembler.labels.group161_code_end.value>=0xC000)
+    throw new Error('TEST164: el codigo del grupo supera la RAM segura disponible. Reducir caracteres o desactivar animacion de vacios.');
   var mem=assembler.getMemory(),start=result.start,end=result.end;
   var prg=new Uint8Array(2+(end-start));prg[0]=start&255;prg[1]=(start>>8)&255;
   for(var a=start,p=2;a<end;a++,p++)prg[p]=mem[a]&255;
@@ -1710,18 +3139,31 @@ ToPRGAdv.prototype.createPRG=function(args){
   args=args||{};
   if(!supports(this,args))return prev.apply(this,arguments);
   try{
-    var d=collect(this,args),source=buildSource(d),bytes=assemblePRG(this,source);
-    var fn=args.filename||'rico-map-scroll-frames.prg';if(!/\.prg$/i.test(fn))fn+='.prg';
-    console.log('[RICO TEST77] MAP SCROLL + Ping Pong exported: '+d.frames.map(function(f,i){return 'F'+(i+1)+' '+(f.type||'No')+' '+f.duration+'t';}).join(' | '));
+    var d=collect(this,args),source=buildSource(d),bytes;
+    try{bytes=assemblePRG(this,source);}catch(ex){
+      // Fall back to the last verified TEST141 runtime when fast unrolling
+      // would intrude on the charset $3000. Never export corrupted glyphs.
+      if(!ex.fastCodeOverflow)throw ex;
+      console.warn('[RICO TEST143] Code space exhausted; using proven per-char fallback.');
+      source=buildSource(d,{disableFastGroups:true});
+      bytes=assemblePRG(this,source);
+    }
+    var fn=args.filename||(d.group155?'rico-test164-group-scroll-up-'+(d.group155.widthTiles*8)+'chars-1tick.prg':'rico-map-scroll-frames.prg');if(!/\.prg$/i.test(fn))fn+='.prg';
+    console.log('[RICO TEST143 NATIVE CHAR 8x8 FAST IRQ] '+(d.hasScroll?'MAP SCROLL':'NO MAP SCROLL')+' '+d.nativeAnimations.length+' configured glyphs; exported '+d.frames.length+' frame(s).');
     if(args.download===false)return bytes;
     if(typeof window.download==='function'){window.download(bytes,fn,'application/prg');return bytes;}
     throw new Error('download() missing');
   }catch(e){
     console.error('[RICO TEST77]',e);
-    alert('RICO TEST76: '+e.message);
+    alert('RICO TEST143: '+e.message);
     return false;
   }
 };
+window.RICO_TEST164_COLUMNS_UP = {buildSource:buildSource,readGroup:readGroup155};
+window.RICO_TEST163_COLUMNS_UP = window.RICO_TEST164_COLUMNS_UP;
+window.RICO_TEST162_COLUMNS_UP = {buildSource:buildSource,readGroup:readGroup155};
+window.RICO_TEST161_COLUMNS_UP = window.RICO_TEST162_COLUMNS_UP;
+window.RICO_TEST155_COLUMNS_UP = {buildSource:buildSource,readGroup:readGroup155};
 window.RICO_TEST77_PRG_MAP_SCROLL={buildSource:buildSource,maxFrames:MAX_FRAMES,pingPong:true,moveOut:true,moveIn:true,strictDoubleBuffer:true,generalFrameTransitions:true,phaseCorrected:true,windowIsViewport:true,scrollAreaIsSource:true,editorScreenPreserved:true,verticalGuardRow:true,horizontalCsel38:true,blankTransitionStage:true,continuousSingleFrame:true,maxDuration:1024};
 window.RICO_TEST76_PRG_MAP_SCROLL=window.RICO_TEST77_PRG_MAP_SCROLL;
 window.RICO_TEST75_PRG_MAP_SCROLL=window.RICO_TEST77_PRG_MAP_SCROLL;
@@ -1734,5 +3176,5 @@ window.RICO_TEST60_PRG_MAP_SCROLL=window.RICO_TEST76_PRG_MAP_SCROLL;
 window.RICO_TEST59_PRG_MAP_SCROLL=window.RICO_TEST76_PRG_MAP_SCROLL;
 window.RICO_TEST57_PRG_MAP_SCROLL=window.RICO_TEST76_PRG_MAP_SCROLL;
 window.RICO_TEST56_PRG_MAP_SCROLL=window.RICO_TEST76_PRG_MAP_SCROLL;
-console.log('[RICO TEST77] MAP SCROLL exporter: Scroll Area guard row + axis-safe VIC geometry.');
+console.log('[RICO TEST155 GROUP UP 2x8 1T + RICO TEST143 NATIVE CHAR 8x8] no-map export fast UP/DOWN; TEST138 scroll gear unchanged.');
 })();
