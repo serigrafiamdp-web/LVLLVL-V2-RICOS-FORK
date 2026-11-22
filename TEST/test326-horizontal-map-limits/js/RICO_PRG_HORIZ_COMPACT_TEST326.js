@@ -193,50 +193,9 @@ function assemble206(self,asm){
  for(var i=r.start;i<r.end;i++)prg[2+i-r.start]=mem[i]&255;
  self.prg=prg;return prg;
 }
-// Generic C64 ECM integrated in the compact multi-frame exporter.
-// All horizontal frame counts 2..32, per-frame physical palette D021-D024,
-// 64 glyphs shared across frames, no project mutation.
-function hex(v){return '
- var ed=this.editor,frames=ed&&ed.graphic&&ed.graphic.frames||[],dim=ed&&ed.graphic;
- var active=frames.some(function(f){var type=f&&f.ricoMapScrollV1&&f.ricoMapScrollV1.type;return type==='left'||type==='right';});
- // The generic mode is resolved before the historical Standard fast/fallback path.
- var profile=identify(this,args||{});
- if(profile){
-  try{
-   if(sidActive(args))throw Error('ECM con SID activo todavía no está habilitado en este motor.');
-   return exportECM205206(this,args||{},profile);
-  }catch(ecmError){
-   window.RICO_TEST206_LAST_ERROR=String(ecmError&&ecmError.message||ecmError);
-   console.error('[ECM CORE TEST206]',ecmError);
-   if(typeof window.alert==='function')window.alert('ECM PRG: '+window.RICO_TEST206_LAST_ERROR);
-   return false;
-  }
- }
- if(frames.length<2||(!active)||(dim.getGridWidth()<=40&&dim.getGridHeight()<=25))return previous.apply(this,arguments);
- try {
-  var d=synthCollect(this),doubled=memoryStats(d);
-  // Keep exactly the existing TEST205 binary path when its 12KB duplicated
-  // buffers fit. This is important for users with previous PASS projects.
-  if(doubled<=0x3000)return previous.apply(this,arguments);
-  var packed=allocate(d);
-  var source=build206({frames:d,packed:packed}),out=assemble206(this,source);
-  args=args||{};
-  if(args.download===false)return out;
-  var name=args.filename||'rico-horizontal-compact-test206.prg';
-  if(!/\.prg$/i.test(name))name+='.prg';
-  if(typeof window.download!=='function')throw new Error('No esta disponible window.download.');
-  window.download(out,name,'application/prg');
-  return out;
- }catch(e){
-  window.RICO_TEST206_LAST_ERROR=e.message;
-  console.error('[RICO TEST206] Compact multi-frame export failed:',e);
-  if(typeof window.alert==='function')window.alert('Rico TEST206 — exportacion: '+e.message);
-  return false;
- }
-};
-window.RICO_TEST206_COMPACT_FRAMES={collect:synthCollect,pack:allocate,build:build206,compactFrame:compactFrame,pools:POOLS,ecm:{identify:identify,analyze:analyze,encode:encodeCollected,exportPRG:exportECM205206,fastPlan:incrementalPlan406}};
-console.log('[RICO TEST206] Compact multi-frame bank: 4-bit colors, single-copy frames; fallback to TEST205 when 12KB permits.');
-})();+('0'+(v&255).toString(16)).slice(-2);}
+
+// Generic ECM mode is a first-class path in TEST206, not an export hook.
+function hex(v){return '$'+('0'+(v&255).toString(16)).slice(-2);}
 function asCode(v){return Number(v);}
 function isECM(mode){return mode==='c64ecm';}
 function isCompatibleVideo(mode){return mode==='c64standard'||isECM(mode);}
@@ -507,34 +466,7 @@ function incrementalPlan406(frames,packed){
    lines.push('!byte '+data.slice(j,j+16).map(hex).join(','));
   return lines.join('\n');
  }
- var str='*=
- var ed=this.editor,frames=ed&&ed.graphic&&ed.graphic.frames||[],dim=ed&&ed.graphic;
- var active=frames.some(function(f){var type=f&&f.ricoMapScrollV1&&f.ricoMapScrollV1.type;return type==='left'||type==='right';});
- if(frames.length<2||(!active)||(dim.getGridWidth()<=40&&dim.getGridHeight()<=25))return previous.apply(this,arguments);
- try {
-  var d=synthCollect(this),doubled=memoryStats(d);
-  // Keep exactly the existing TEST205 binary path when its 12KB duplicated
-  // buffers fit. This is important for users with previous PASS projects.
-  if(doubled<=0x3000)return previous.apply(this,arguments);
-  var packed=allocate(d);
-  var source=build206({frames:d,packed:packed}),out=assemble206(this,source);
-  args=args||{};
-  if(args.download===false)return out;
-  var name=args.filename||'rico-horizontal-compact-test206.prg';
-  if(!/\.prg$/i.test(name))name+='.prg';
-  if(typeof window.download!=='function')throw new Error('No esta disponible window.download.');
-  window.download(out,name,'application/prg');
-  return out;
- }catch(e){
-  window.RICO_TEST206_LAST_ERROR=e.message;
-  console.error('[RICO TEST206] Compact multi-frame export failed:',e);
-  if(typeof window.alert==='function')window.alert('Rico TEST206 — exportacion: '+e.message);
-  return false;
- }
-};
-window.RICO_TEST206_COMPACT_FRAMES={collect:synthCollect,pack:allocate,build:build206,compactFrame:compactFrame,pools:POOLS};
-console.log('[RICO TEST206] Compact multi-frame bank: 4-bit colors, single-copy frames; fallback to TEST205 when 12KB permits.');
-})();+('0000'+origin.toString(16)).slice(-4)+
+ var str='*=$'+('0000'+origin.toString(16)).slice(-4)+
   '\ncolor405_count\n'+byteRows(counts)+
   '\ncolor405_ptr_lo\n'+byteRows(low)+
   '\ncolor405_ptr_hi\n'+byteRows(high)+
@@ -555,62 +487,8 @@ function assemble(src){
  return bytes;
 }
 
-function hex8(v){return '
- var ed=this.editor,frames=ed&&ed.graphic&&ed.graphic.frames||[],dim=ed&&ed.graphic;
- var active=frames.some(function(f){var type=f&&f.ricoMapScrollV1&&f.ricoMapScrollV1.type;return type==='left'||type==='right';});
- if(frames.length<2||(!active)||(dim.getGridWidth()<=40&&dim.getGridHeight()<=25))return previous.apply(this,arguments);
- try {
-  var d=synthCollect(this),doubled=memoryStats(d);
-  // Keep exactly the existing TEST205 binary path when its 12KB duplicated
-  // buffers fit. This is important for users with previous PASS projects.
-  if(doubled<=0x3000)return previous.apply(this,arguments);
-  var packed=allocate(d);
-  var source=build206({frames:d,packed:packed}),out=assemble206(this,source);
-  args=args||{};
-  if(args.download===false)return out;
-  var name=args.filename||'rico-horizontal-compact-test206.prg';
-  if(!/\.prg$/i.test(name))name+='.prg';
-  if(typeof window.download!=='function')throw new Error('No esta disponible window.download.');
-  window.download(out,name,'application/prg');
-  return out;
- }catch(e){
-  window.RICO_TEST206_LAST_ERROR=e.message;
-  console.error('[RICO TEST206] Compact multi-frame export failed:',e);
-  if(typeof window.alert==='function')window.alert('Rico TEST206 — exportacion: '+e.message);
-  return false;
- }
-};
-window.RICO_TEST206_COMPACT_FRAMES={collect:synthCollect,pack:allocate,build:build206,compactFrame:compactFrame,pools:POOLS};
-console.log('[RICO TEST206] Compact multi-frame bank: 4-bit colors, single-copy frames; fallback to TEST205 when 12KB permits.');
-})();+('0'+(v&255).toString(16)).slice(-2);}
-function hex16(v){return '
- var ed=this.editor,frames=ed&&ed.graphic&&ed.graphic.frames||[],dim=ed&&ed.graphic;
- var active=frames.some(function(f){var type=f&&f.ricoMapScrollV1&&f.ricoMapScrollV1.type;return type==='left'||type==='right';});
- if(frames.length<2||(!active)||(dim.getGridWidth()<=40&&dim.getGridHeight()<=25))return previous.apply(this,arguments);
- try {
-  var d=synthCollect(this),doubled=memoryStats(d);
-  // Keep exactly the existing TEST205 binary path when its 12KB duplicated
-  // buffers fit. This is important for users with previous PASS projects.
-  if(doubled<=0x3000)return previous.apply(this,arguments);
-  var packed=allocate(d);
-  var source=build206({frames:d,packed:packed}),out=assemble206(this,source);
-  args=args||{};
-  if(args.download===false)return out;
-  var name=args.filename||'rico-horizontal-compact-test206.prg';
-  if(!/\.prg$/i.test(name))name+='.prg';
-  if(typeof window.download!=='function')throw new Error('No esta disponible window.download.');
-  window.download(out,name,'application/prg');
-  return out;
- }catch(e){
-  window.RICO_TEST206_LAST_ERROR=e.message;
-  console.error('[RICO TEST206] Compact multi-frame export failed:',e);
-  if(typeof window.alert==='function')window.alert('Rico TEST206 — exportacion: '+e.message);
-  return false;
- }
-};
-window.RICO_TEST206_COMPACT_FRAMES={collect:synthCollect,pack:allocate,build:build206,compactFrame:compactFrame,pools:POOLS};
-console.log('[RICO TEST206] Compact multi-frame bank: 4-bit colors, single-copy frames; fallback to TEST205 when 12KB permits.');
-})();+('0000'+(v&65535).toString(16)).slice(-4);}
+function hex8(v){return '$'+('0'+(v&255).toString(16)).slice(-2);}
+function hex16(v){return '$'+('0000'+(v&65535).toString(16)).slice(-4);}
 function one(s,oldText,newText,label){
  var i=s.indexOf(oldText);
  if(i<0||s.indexOf(oldText,i+oldText.length)!==-1)
@@ -741,40 +619,32 @@ function patch(source,plan){
  return{source:source,applied:true,incremental:true,bytes:plan.bytes};
 }
 
-
-function exportECM205206(self,args,profile){
- var plan=analyze(profile);
- var frames=synthCollect(self);
- var stats=encodeCollected(profile,plan,frames);
- var packed=allocate(frames);
+function exportECM205206(self,args,profile) {
+ var plan=analyze(profile),frames=synthCollect(self);
+ var stats=encodeCollected(profile,plan,frames),packed=allocate(frames);
  var source=patchASM(build206({frames:frames,packed:packed}),plan.palettes);
- var pingpong=false,optimized=false;
- var pp=window.RICO_TEST403_FRAME_PINGPONG;
+ var pingpong=false,optimized=false,pp=window.RICO_TEST403_FRAME_PINGPONG;
  if(pp&&pp.request&&pp.patch){
   var request=pp.request(args,frames.length);
   if(request){
-   var patchedPP=pp.patch(source,request);
-   if(patchedPP.route!=='TEST205/206/402')throw Error('ECM: no hay scheduler de Ping Pong compatible.');
-   source=patchedPP.source;pingpong=true;
+   var schedule=pp.patch(source,request);
+   if(schedule.route!=='TEST205/206/402')throw Error('ECM: scheduler Ping Pong incompatible.');
+   source=schedule.source;pingpong=true;
   }
  }
- // Direct character-column shifts + bounded Color RAM deltas; untouched
- // frame encoding, $D011 ECM palette and source map from the verified route.
  var fastPlan=incrementalPlan406(frames,packed);
  if(fastPlan){
   var advanced=patch(source,fastPlan);
   if(advanced.applied){source=advanced.source;optimized=true;}
  }
  var prg=assemble206(self,source),vic=auditBinary(prg,plan.palettes),
-    integrity=auditPacked(prg,packed,stats);
- if(!vic.valid||!integrity.valid)throw Error('ECM: verificación del PRG o frames falló.');
- window.RICO_TEST206_LAST_ECM={
-   mode:'extended',frames:frames.length,direction:frames[frames.length-1].type,
-   palette:plan.palettes,optimized:optimized,packed:integrity.valid,
-   pingpong:pingpong,size:prg.length,fastPlan:fastPlan?{maxChanges:fastPlan.maxChanges,averageChanges:fastPlan.averageChanges}:null
- };
+     integrity=auditPacked(prg,packed,stats);
+ if(!vic.valid||!integrity.valid)throw Error('ECM: falla en auditoría de PRG o frames.');
+ window.RICO_TEST206_LAST_ECM={mode:'extended',frames:frames.length,direction:frames[frames.length-1].type,
+   palettes:plan.palettes,optimized:optimized,packed:integrity.valid,pingpong:pingpong,size:prg.length,
+   fastPlan:fastPlan?{maxChanges:fastPlan.maxChanges,averageChanges:fastPlan.averageChanges}:null};
  if(!args||args.download!==false){
-  if(typeof window.download!=='function')throw Error('No está disponible window.download.');
+  if(typeof window.download!=='function')throw Error('No está disponible download().');
   window.download(prg,(args&&args.filename)||'RICO_ECM_GENERIC_FRAMES.prg','application/prg');
  }
  return prg;
@@ -783,6 +653,19 @@ function exportECM205206(self,args,profile){
 ToPRGAdv.prototype.createPRG=function(args){
  var ed=this.editor,frames=ed&&ed.graphic&&ed.graphic.frames||[],dim=ed&&ed.graphic;
  var active=frames.some(function(f){var type=f&&f.ricoMapScrollV1&&f.ricoMapScrollV1.type;return type==='left'||type==='right';});
+ // TEST206 core now handles ECM for any compatible 2..32-frame horizontal sequence.
+ var profile=identify(this,args||{});
+ if(profile){
+  try {
+   if(sidActive(args))throw Error('ECM con SID requiere compositor combinado.');
+   return exportECM205206(this,args||{},profile);
+  }catch(ecmError){
+   window.RICO_TEST206_LAST_ERROR=String(ecmError&&ecmError.message||ecmError);
+   console.error('[ECM TEST206]',ecmError);
+   if(typeof window.alert==='function')window.alert('ECM PRG: '+window.RICO_TEST206_LAST_ERROR);
+   return false;
+  }
+ }
  if(frames.length<2||(!active)||(dim.getGridWidth()<=40&&dim.getGridHeight()<=25))return previous.apply(this,arguments);
  try {
   var d=synthCollect(this),doubled=memoryStats(d);
@@ -805,6 +688,6 @@ ToPRGAdv.prototype.createPRG=function(args){
   return false;
  }
 };
-window.RICO_TEST206_COMPACT_FRAMES={collect:synthCollect,pack:allocate,build:build206,compactFrame:compactFrame,pools:POOLS};
+window.RICO_TEST206_COMPACT_FRAMES={collect:synthCollect,pack:allocate,build:build206,compactFrame:compactFrame,pools:POOLS,ecm:{identify:identify,analyze:analyze,encode:encodeCollected,exportPRG:exportECM205206,fastPlan:incrementalPlan406}};
 console.log('[RICO TEST206] Compact multi-frame bank: 4-bit colors, single-copy frames; fallback to TEST205 when 12KB permits.');
 })();
