@@ -193,6 +193,593 @@ function assemble206(self,asm){
  for(var i=r.start;i<r.end;i++)prg[2+i-r.start]=mem[i]&255;
  self.prg=prg;return prg;
 }
+// Generic C64 ECM integrated in the compact multi-frame exporter.
+// All horizontal frame counts 2..32, per-frame physical palette D021-D024,
+// 64 glyphs shared across frames, no project mutation.
+function hex(v){return '
+ var ed=this.editor,frames=ed&&ed.graphic&&ed.graphic.frames||[],dim=ed&&ed.graphic;
+ var active=frames.some(function(f){var type=f&&f.ricoMapScrollV1&&f.ricoMapScrollV1.type;return type==='left'||type==='right';});
+ // The generic mode is resolved before the historical Standard fast/fallback path.
+ var profile=identify(this,args||{});
+ if(profile){
+  try{
+   if(sidActive(args))throw Error('ECM con SID activo todavía no está habilitado en este motor.');
+   return exportECM205206(this,args||{},profile);
+  }catch(ecmError){
+   window.RICO_TEST206_LAST_ERROR=String(ecmError&&ecmError.message||ecmError);
+   console.error('[ECM CORE TEST206]',ecmError);
+   if(typeof window.alert==='function')window.alert('ECM PRG: '+window.RICO_TEST206_LAST_ERROR);
+   return false;
+  }
+ }
+ if(frames.length<2||(!active)||(dim.getGridWidth()<=40&&dim.getGridHeight()<=25))return previous.apply(this,arguments);
+ try {
+  var d=synthCollect(this),doubled=memoryStats(d);
+  // Keep exactly the existing TEST205 binary path when its 12KB duplicated
+  // buffers fit. This is important for users with previous PASS projects.
+  if(doubled<=0x3000)return previous.apply(this,arguments);
+  var packed=allocate(d);
+  var source=build206({frames:d,packed:packed}),out=assemble206(this,source);
+  args=args||{};
+  if(args.download===false)return out;
+  var name=args.filename||'rico-horizontal-compact-test206.prg';
+  if(!/\.prg$/i.test(name))name+='.prg';
+  if(typeof window.download!=='function')throw new Error('No esta disponible window.download.');
+  window.download(out,name,'application/prg');
+  return out;
+ }catch(e){
+  window.RICO_TEST206_LAST_ERROR=e.message;
+  console.error('[RICO TEST206] Compact multi-frame export failed:',e);
+  if(typeof window.alert==='function')window.alert('Rico TEST206 — exportacion: '+e.message);
+  return false;
+ }
+};
+window.RICO_TEST206_COMPACT_FRAMES={collect:synthCollect,pack:allocate,build:build206,compactFrame:compactFrame,pools:POOLS,ecm:{identify:identify,analyze:analyze,encode:encodeCollected,exportPRG:exportECM205206,fastPlan:incrementalPlan406}};
+console.log('[RICO TEST206] Compact multi-frame bank: 4-bit colors, single-copy frames; fallback to TEST205 when 12KB permits.');
+})();+('0'+(v&255).toString(16)).slice(-2);}
+function asCode(v){return Number(v);}
+function isECM(mode){return mode==='c64ecm';}
+function isCompatibleVideo(mode){return mode==='c64standard'||isECM(mode);}
+// A UI selection, an empty object, or stale metadata is not a loaded SID.
+function actualSIDPayload(value,depth){
+ if(!value||depth>3)return false;
+ if(typeof value==='string'){
+  var str=value.trim();
+  return str.slice(0,4)==='PSID'||str.slice(0,4)==='RSID'||
+   str.slice(0,6)==='UFNJRA'||str.slice(0,6)==='UlNJRA';
+ }
+ var bytes=null;
+ if(typeof ArrayBuffer!=='undefined'&&value instanceof ArrayBuffer)
+  bytes=new Uint8Array(value);
+ else if(typeof ArrayBuffer!=='undefined'&&ArrayBuffer.isView(value))
+  bytes=new Uint8Array(value.buffer,value.byteOffset,value.byteLength);
+ else if(Array.isArray(value))bytes=value;
+ if(bytes&&bytes.length>=4)
+  return (bytes[0]===80||bytes[0]===82)&&bytes[1]===83&&
+   bytes[2]===73&&bytes[3]===68;
+ if(typeof value==='object'){
+  var keys=['sidData','musicData','data','bytes','binary','fileData','buffer','content'];
+  for(var i=0;i<keys.length;i++){
+   var v=value[keys[i]];
+   if(v&&v!==value&&actualSIDPayload(v,depth+1))return true;
+  }
+ }
+ return false;
+}
+function sidActive(args){
+ if(!args)return false;
+ // The native music setting alone is not proof that a tune is attached.
+ return actualSIDPayload(args.sidData,0)||
+   actualSIDPayload(args.sid,0)||
+   actualSIDPayload(args.musicData,0)||
+   actualSIDPayload(args.music,0);
+}
+function frameBg(layer,n){return Number(layer.getBackgroundColor(n));}
+function effectiveBG(layer,n,c,mode,main){
+ var t=Number(c.t),v=c.bc;
+ if(v===undefined||v===null||v===false||v===-1){
+   if(isECM(mode)&&(t>>6)>0){
+     var register=t>>6;
+     return Number(layer.getC64ECMColor&&layer.getC64ECMColor(register,n));
+   }
+   return main;
+ }
+ var raw=Number(v);
+ if(isECM(mode)&&raw>=0&&raw<=3){
+   if(raw===0)return main;
+   return Number(layer.getC64ECMColor&&layer.getC64ECMColor(raw,n));
+ }
+ return raw;
+}
+function identify(self,args){
+ var ed=self&&self.editor,g=ed&&ed.graphic,fs=g&&g.frames,
+     l=ed&&ed.layers&&ed.layers.getSelectedLayerObject&&ed.layers.getSelectedLayerObject();
+ if(!g||!fs||(fs.length<2||fs.length>32)||g.getGridWidth()!==52||g.getGridHeight()!==25||!l)return null;
+ var mode=l.getScreenMode&&l.getScreenMode();
+ if(!isCompatibleVideo(mode)||!l.getCell||!l.getTileSet)return null;
+ for(var i=0;i<fs.length;i++){
+  var cfg=fs[i]&&fs[i].ricoMapScrollV1||{},dir=cfg.type||'';
+  if(i<fs.length-1&&dir)return null;
+  if(i===fs.length-1&&dir!=='right'&&dir!=='left')return null;
+ }
+ // The same glyph bank is shared by all selected frames.
+ if(fs.some(function(f){return f.charsetBank===2;}))return null;
+ return{g:g,ed:ed,frames:fs,layer:l,mode:mode,args:args||{}};
+}
+function effectiveColor408(layer,frame,cell,main){
+ // LVLLVL stores actual C64 palette numbers in bc (0..15), not an ECM slot,
+ // for imported EBCM artwork such as NINE; -1 means use this frame's bgColor.
+ var value=cell&&cell.bc;
+ if(value===undefined||value===null||value===false||Number(value)<0)return main;
+ value=Number(value);
+ if(!Number.isInteger(value)||value>15)throw Error('TEST408: fondo C64 inválido '+value);
+ return value;
+}
+function analyze(profile){
+ var fs=profile.frames,layer=profile.layer,ts=layer.getTileSet(),
+     tiles=ts&&ts.tileData,glyphs={},foreground={},palettes=[],slotsByFrame=[];
+ if(!tiles||tiles.length<64||ts.getTileWidth()!==8||ts.getTileHeight()!==8)
+  throw Error('TEST408: charset 8x8 incompleto.');
+ var rec=ts.getDocRecord&&ts.getDocRecord(),settings=rec&&rec.data||{},
+     groups=settings.ricoGroupAnimationsV1||{};
+ if(Object.keys(groups).some(function(k){return Array.isArray(groups[k])&&groups[k].length;}))
+   throw Error('TEST408: Group Animate + ECM necesita una ruta combinada.');
+ for(var n=0;n<fs.length;n++){
+  var main=frameBg(layer,n),bgSet={},fr=fs[n],win=fr.ricoWindowDimensionV1||{},
+      area=fr.ricoScrollAreaV1||{};
+  if(!Number.isInteger(main)||main<0||main>15)throw Error('TEST408: fondo global inválido frame '+(n+1));
+  if(win.height!==25||(win.width!==40&&win.width!==41)||
+     !Number.isInteger(win.x)||win.x<0||win.x+40>52)
+    throw Error('TEST408: Window no compatible en frame '+(n+1));
+  if(n===fs.length-1&&(!Number.isInteger(area.x)||!Number.isInteger(area.width)||
+      area.x<0||area.width<40||area.x+area.width>52||
+      area.y!==0||area.height!==25))
+    throw Error('TEST408: Scroll Area no compatible en frame '+(n+1));
+  for(var y=0;y<25;y++)for(var x=0;x<52;x++){
+    var c=layer.getCell({frame:n,x:x,y:y})||{},raw=Number(c.t),
+        glyph=profile.mode==='c64ecm'?(raw&63):raw,
+        bg=effectiveColor408(layer,n,c,main);
+    if(!Number.isInteger(raw)||raw<0||raw>255||glyph<0||glyph>=64)
+      throw Error('TEST408: glifo fuera del rango ECM en frame '+(n+1)+' X'+x+' Y'+y);
+    if(!tiles[glyph]||!tiles[glyph].data)
+      throw Error('TEST408: faltan pixels del glifo '+glyph);
+    glyphs[glyph]=true;bgSet[bg]=true;foreground[Number(c.fc)]=true;
+  }
+  var actual=Object.keys(bgSet).map(Number).sort(function(a,b){return a-b;});
+  if(actual.length>4)throw Error('TEST408: frame '+(n+1)+' necesita '+actual.length+' fondos ECM; máximo 4.');
+  var palette=[main].concat(actual.filter(function(v){return v!==main;}));
+  while(palette.length<4)palette.push(main);
+  var slots={};for(var k=0;k<4;k++)if(slots[palette[k]]===undefined)slots[palette[k]]=k;
+  palettes.push(palette);slotsByFrame.push(slots);
+ }
+ return{palettes:palettes,slotsByFrame:slotsByFrame,
+   glyphs:Object.keys(glyphs).length,foreground:Object.keys(foreground).map(Number)};
+}
+function encodeCollected(profile,plan,frames){
+ var layer=profile.layer,fs=profile.frames;
+ if(!Array.isArray(frames)||frames.length!==fs.length)
+   throw Error('TEST408: faltan frames en TEST206.');
+ var changed=0,total=0,slotCounts=[0,0,0,0],perFrameSlots=[];
+ for(var n=0;n<frames.length;n++){
+   var d=frames[n],width=d.areaWidth,ww=fs[n].ricoWindowDimensionV1||{},
+       world=fs[n].ricoScrollAreaV1||{},x0=n===frames.length-1?world.x:ww.x,
+       y0=ww.y||0,localCounts=[0,0,0,0],slots=plan.slotsByFrame[n];
+   if(width<40||width>52||!Array.isArray(d.map)||d.map.length!==width*50||
+      !Array.isArray(d.colors)||d.colors.length!==width*50||
+      x0<0||x0+width>52||y0<0||y0+25>25)
+     throw Error('TEST408: geometría de frames incompatible con TEST206.');
+   for(var y=0;y<25;y++)for(var x=0;x<width;x++){
+     var c=layer.getCell({frame:n,x:x0+x,y:y0+y})||{},
+         raw=Number(c.t),glyph=profile.mode==='c64ecm'?(raw&63):raw,
+         bg=effectiveColor408(layer,n,c,frameBg(layer,n)),slot=slots[bg];
+     if(!Number.isInteger(glyph)||glyph<0||glyph>=64||slot===undefined)
+       throw Error('TEST408: fondo o glifo sin codificación en frame '+(n+1)+' X'+x+' Y'+y);
+     var code=glyph|(slot<<6),off=y*width*2+x;
+     if(d.map[off]!==code)changed++;
+     d.map[off]=code;d.map[off+width]=code;
+     total++;slotCounts[slot]++;localCounts[slot]++;
+   }
+   d.bg=plan.palettes[n][0];
+   perFrameSlots.push(localCounts);
+ }
+ return{encodedCells:total,changedCellCodes:changed,slotCounts:slotCounts,perFrameSlots:perFrameSlots};
+}
+function replaceRequired(src,a,b,label){
+ var first=src.indexOf(a);
+ if(first<0)throw Error('TEST408 ASM anchor missing: '+label);
+ if(src.indexOf(a,first+a.length)>=0)
+  throw Error('TEST408 ASM anchor repeated: '+label);
+ return src.slice(0,first)+b+src.slice(first+a.length);
+}
+function patchASM(source,palettes){
+ source=replaceRequired(source,
+   'apply_horizontal\n lda fine_pos\n and #$07\n sta $d016\n lda #$1b\n sta $d011',
+   'apply_horizontal\n lda fine_pos\n and #$07\n sta $d016\n lda #$5b\n sta $d011',
+   'VIC ECM $D011');
+ var p=palettes[0],marker=' lda #'+hex(p[0])+'\n sta $d021';
+ source=replaceRequired(source,marker,marker+
+   '\n lda #'+hex(p[1])+'\n sta $d022'+
+   '\n lda #'+hex(p[2])+'\n sta $d023'+
+   '\n lda #'+hex(p[3])+'\n sta $d024','initial ECM colors');
+ var commit=' sta $d021\n lda frame205_border,x';
+ source=replaceRequired(source,commit,
+  ' sta $d021\n lda frame408_bg2,x\n sta $d022'+
+  '\n lda frame408_bg3,x\n sta $d023'+
+  '\n lda frame408_bg4,x\n sta $d024\n lda frame205_border,x',
+  'per-frame ECM register updates');
+ var byteTable=function(label,slot) {
+   return label+'\n!byte '+palettes.map(function(p){return hex(p[slot]);}).join(',')+'\n';
+ };
+ source=replaceRequired(source,'*=$3000\ncharset_bank1',
+   byteTable('frame408_bg2',1)+byteTable('frame408_bg3',2)+
+   byteTable('frame408_bg4',3)+'*=$3000\ncharset_bank1',
+   'ECM per-frame tables');
+ if(source.indexOf('frame205_bg')<0||source.indexOf('unpack_frame206')<0)
+   throw Error('TEST408: el scheduler TEST206 no está presente.');
+ return source;
+}
+function matches(arr,pattern){
+ outer:for(var i=2;i<=arr.length-pattern.length;i++){
+  for(var j=0;j<pattern.length;j++)if(arr[i+j]!==pattern[j])continue outer;
+  return true;
+ }return false;
+}
+function auditBinary(bytes,palettes){
+ var p=palettes[0],d011=matches(bytes,[0xa9,0x5b,0x8d,0x11,0xd0]);
+ var init=p.slice(1).every(function(c,j){
+  return matches(bytes,[0xa9,c,0x8d,0x22+j,0xd0]);
+ });
+ var commits=[0x22,0x23,0x24].every(function(reg){
+  return bytes.some(function(v,i){
+   return i+2<bytes.length&&v===0x8d&&bytes[i+1]===reg&&bytes[i+2]===0xd0;
+  });
+ });
+ return{ECM_D011:d011,paletteD022to24:init,perFrameRegisters:commits,
+   valid:!!(d011&&init&&commits)};
+}
+// Verify the actual PRG contains every packed frame byte, not just VIC-II
+// setup instructions. This closes the TEST400 false-positive audit gap.
+function auditPacked(bytes,packed,expected){
+ if(!packed||!Array.isArray(packed.refs)||packed.refs.length!==expected.perFrameSlots.length||
+    !Array.isArray(packed.entries)||packed.entries.length!==2*expected.perFrameSlots.length)
+  throw Error('TEST408: expected all packed maps and matching color banks.');
+ var origin=bytes[0]|(bytes[1]<<8),counts=[0,0,0,0],checked=0;
+ for(var i=0;i<packed.entries.length;i++){
+  var e=packed.entries[i],off=2+e.address-origin;
+  if(off<2||off+e.bytes.length>bytes.length)
+   throw Error('TEST408: packed frame data falls outside the assembled PRG: '+e.label);
+  for(var j=0;j<e.bytes.length;j++){
+   if(bytes[off+j]!==e.bytes[j])
+    throw Error('TEST408: PRG resource differs from packed data at '+e.label+' byte '+j);
+   checked++;
+  }
+ }
+ for(var f=0;f<packed.refs.length;f++){
+  var raw=packed.refs[f].map.bytes;
+  var expectedCells=expected.perFrameSlots[f].reduce(function(a,b){return a+b;},0);
+  if(raw.length!==expectedCells)
+   throw Error('TEST408: frame '+(f+1)+' packed character count mismatch.');
+  for(var k=0;k<raw.length;k++)counts[(raw[k]>>6)&3]++;
+ }
+ if(counts.some(function(v,i){return v!==expected.slotCounts[i];}))
+  throw Error('TEST408: ECM color-selection bits differ after frame packing. Expected '+
+    expected.slotCounts+'; got '+counts);
+ return{valid:true,frameCount:expected.perFrameSlots.length,bytesChecked:checked,slotCounts:counts};
+}
+
+// Generate TEST405-compatible per-camera color change tables for ANY frame
+// count; the 40x25 screen and the last moving frame govern the color deltas.
+function incrementalPlan406(frames,packed){
+ if(!frames||frames.length<2||!packed||!packed.entries)return null;
+ var fr=frames[frames.length-1],n=fr.areaWidth,dir=fr.type;
+ if(n<40||n>255||fr.srcStride!==2*n||fr.colors.length!==50*n||
+   (dir!=='right'&&dir!=='left'))return null;
+ var counts=[],parts=[],total=0,max=0;
+ for(var x=0;x<n;x++){
+  var prev=dir==='right'?(x+1)%n:(x+n-1)%n,delta=[];
+  for(var y=0;y<25;y++)for(var col=0;col<40;col++){
+   var row=y*n*2,oldColor=fr.colors[row+(prev+col)%n]&15,
+       newColor=fr.colors[row+(x+col)%n]&15;
+   if(oldColor===newColor)continue;
+   var dst=y*40+col;
+   delta.push(dst&255,dst>>8,newColor);
+  }
+  var count=delta.length/3;
+  if(count>60)return null;
+  if(count>max)max=count;
+  counts.push(count);parts.push(delta);total+=delta.length;
+ }
+ var origin=0xe000;
+ for(var k=0;k<packed.entries.length;k++){
+  var entry=packed.entries[k],end=entry.address+entry.bytes.length;
+  if(entry.address>=0xe000&&entry.address<0xff00)origin=Math.max(origin,end);
+ }
+ var required=3*n+total;
+ if(origin+required>0xff00)return null;
+ var low=[],high=[],payload=[],addr=origin+3*n;
+ for(var i=0;i<n;i++){
+  var pointer=addr+payload.length;
+  low.push(pointer&255);high.push(pointer>>8);
+  Array.prototype.push.apply(payload,parts[i]);
+ }
+ function byteRows(data){
+  var lines=[];for(var j=0;j<data.length;j+=16)
+   lines.push('!byte '+data.slice(j,j+16).map(hex).join(','));
+  return lines.join('\n');
+ }
+ var str='*=
+ var ed=this.editor,frames=ed&&ed.graphic&&ed.graphic.frames||[],dim=ed&&ed.graphic;
+ var active=frames.some(function(f){var type=f&&f.ricoMapScrollV1&&f.ricoMapScrollV1.type;return type==='left'||type==='right';});
+ if(frames.length<2||(!active)||(dim.getGridWidth()<=40&&dim.getGridHeight()<=25))return previous.apply(this,arguments);
+ try {
+  var d=synthCollect(this),doubled=memoryStats(d);
+  // Keep exactly the existing TEST205 binary path when its 12KB duplicated
+  // buffers fit. This is important for users with previous PASS projects.
+  if(doubled<=0x3000)return previous.apply(this,arguments);
+  var packed=allocate(d);
+  var source=build206({frames:d,packed:packed}),out=assemble206(this,source);
+  args=args||{};
+  if(args.download===false)return out;
+  var name=args.filename||'rico-horizontal-compact-test206.prg';
+  if(!/\.prg$/i.test(name))name+='.prg';
+  if(typeof window.download!=='function')throw new Error('No esta disponible window.download.');
+  window.download(out,name,'application/prg');
+  return out;
+ }catch(e){
+  window.RICO_TEST206_LAST_ERROR=e.message;
+  console.error('[RICO TEST206] Compact multi-frame export failed:',e);
+  if(typeof window.alert==='function')window.alert('Rico TEST206 — exportacion: '+e.message);
+  return false;
+ }
+};
+window.RICO_TEST206_COMPACT_FRAMES={collect:synthCollect,pack:allocate,build:build206,compactFrame:compactFrame,pools:POOLS};
+console.log('[RICO TEST206] Compact multi-frame bank: 4-bit colors, single-copy frames; fallback to TEST205 when 12KB permits.');
+})();+('0000'+origin.toString(16)).slice(-4)+
+  '\ncolor405_count\n'+byteRows(counts)+
+  '\ncolor405_ptr_lo\n'+byteRows(low)+
+  '\ncolor405_ptr_hi\n'+byteRows(high)+
+  '\ncolor405_entries\n'+byteRows(payload)+'\n';
+ return {colors:str,bytes:required,poolStart:origin,
+  maxChanges:max,averageChanges:total/(3*n),width:n,direction:dir};
+}
+
+function assemble(src){
+ var a=typeof g_app!=='undefined'&&g_app&&g_app.assembler;
+ if(!a||typeof a.assemble!=='function')throw Error('Native LVLLVL assembler is unavailable.');
+ var result=a.assemble(src,0x0801);
+ if(!result||!result.success)
+  throw Error('TEST408 assembly failed: '+((result&&result.errors)||[]).map(function(x){return x.message||String(x)}).join(' | '));
+ var mem=a.getMemory(),bytes=new Uint8Array(2+result.end-result.start);
+ bytes[0]=result.start&255;bytes[1]=result.start>>8&255;
+ for(var i=result.start;i<result.end;i++)bytes[2+i-result.start]=mem[i]&255;
+ return bytes;
+}
+
+function hex8(v){return '
+ var ed=this.editor,frames=ed&&ed.graphic&&ed.graphic.frames||[],dim=ed&&ed.graphic;
+ var active=frames.some(function(f){var type=f&&f.ricoMapScrollV1&&f.ricoMapScrollV1.type;return type==='left'||type==='right';});
+ if(frames.length<2||(!active)||(dim.getGridWidth()<=40&&dim.getGridHeight()<=25))return previous.apply(this,arguments);
+ try {
+  var d=synthCollect(this),doubled=memoryStats(d);
+  // Keep exactly the existing TEST205 binary path when its 12KB duplicated
+  // buffers fit. This is important for users with previous PASS projects.
+  if(doubled<=0x3000)return previous.apply(this,arguments);
+  var packed=allocate(d);
+  var source=build206({frames:d,packed:packed}),out=assemble206(this,source);
+  args=args||{};
+  if(args.download===false)return out;
+  var name=args.filename||'rico-horizontal-compact-test206.prg';
+  if(!/\.prg$/i.test(name))name+='.prg';
+  if(typeof window.download!=='function')throw new Error('No esta disponible window.download.');
+  window.download(out,name,'application/prg');
+  return out;
+ }catch(e){
+  window.RICO_TEST206_LAST_ERROR=e.message;
+  console.error('[RICO TEST206] Compact multi-frame export failed:',e);
+  if(typeof window.alert==='function')window.alert('Rico TEST206 — exportacion: '+e.message);
+  return false;
+ }
+};
+window.RICO_TEST206_COMPACT_FRAMES={collect:synthCollect,pack:allocate,build:build206,compactFrame:compactFrame,pools:POOLS};
+console.log('[RICO TEST206] Compact multi-frame bank: 4-bit colors, single-copy frames; fallback to TEST205 when 12KB permits.');
+})();+('0'+(v&255).toString(16)).slice(-2);}
+function hex16(v){return '
+ var ed=this.editor,frames=ed&&ed.graphic&&ed.graphic.frames||[],dim=ed&&ed.graphic;
+ var active=frames.some(function(f){var type=f&&f.ricoMapScrollV1&&f.ricoMapScrollV1.type;return type==='left'||type==='right';});
+ if(frames.length<2||(!active)||(dim.getGridWidth()<=40&&dim.getGridHeight()<=25))return previous.apply(this,arguments);
+ try {
+  var d=synthCollect(this),doubled=memoryStats(d);
+  // Keep exactly the existing TEST205 binary path when its 12KB duplicated
+  // buffers fit. This is important for users with previous PASS projects.
+  if(doubled<=0x3000)return previous.apply(this,arguments);
+  var packed=allocate(d);
+  var source=build206({frames:d,packed:packed}),out=assemble206(this,source);
+  args=args||{};
+  if(args.download===false)return out;
+  var name=args.filename||'rico-horizontal-compact-test206.prg';
+  if(!/\.prg$/i.test(name))name+='.prg';
+  if(typeof window.download!=='function')throw new Error('No esta disponible window.download.');
+  window.download(out,name,'application/prg');
+  return out;
+ }catch(e){
+  window.RICO_TEST206_LAST_ERROR=e.message;
+  console.error('[RICO TEST206] Compact multi-frame export failed:',e);
+  if(typeof window.alert==='function')window.alert('Rico TEST206 — exportacion: '+e.message);
+  return false;
+ }
+};
+window.RICO_TEST206_COMPACT_FRAMES={collect:synthCollect,pack:allocate,build:build206,compactFrame:compactFrame,pools:POOLS};
+console.log('[RICO TEST206] Compact multi-frame bank: 4-bit colors, single-copy frames; fallback to TEST205 when 12KB permits.');
+})();+('0000'+(v&65535).toString(16)).slice(-4);}
+function one(s,oldText,newText,label){
+ var i=s.indexOf(oldText);
+ if(i<0||s.indexOf(oldText,i+oldText.length)!==-1)
+  throw Error('TEST405: missing or duplicate ASM anchor: '+label);
+ return s.slice(0,i)+newText+s.slice(i+oldText.length);
+}
+function byteLines(a){
+ var lines=[];for(var i=0;i<a.length;i+=16)
+  lines.push('!byte '+a.slice(i,i+16).map(hex8).join(','));
+ return lines.join('\n');
+}
+
+function shiftCode(){
+ var out=[
+ 'shift_back405',
+ ' lda front_hi',' cmp #$04',' beq shift_04_sel405',
+ ' lda direction205',' beq shift_08_left_jump405',
+ ' jmp shift_08_right405',
+ 'shift_08_left_jump405',' jmp shift_08_left405',
+ 'shift_04_sel405',' lda direction205',' beq shift_04_left_jump405',
+ ' jmp shift_04_right405',
+ 'shift_04_left_jump405',' jmp shift_04_left405'
+ ];
+ function section(src,dst,dir,id){
+  var delta=dir==='left'?1:-1;
+  out.push(id,' ldx #$00',id+'_pages');
+  for(var page=0;page<3;page++){
+    out.push(' lda '+hex16(src+256*page+delta)+',x');
+    out.push(' sta '+hex16(dst+256*page)+',x');
+  }
+  out.push(' inx',' bne '+id+'_pages',' ldx #$00',id+'_tail',
+    ' lda '+hex16(src+768+delta)+',x',
+    ' sta '+hex16(dst+768)+',x',
+    ' inx',' cpx #$e8',' bne '+id+'_tail',
+    ' jmp shift_edge405');
+ }
+ section(0x0400,0x0800,'left','shift_04_left405');
+ section(0x0400,0x0800,'right','shift_04_right405');
+ section(0x0800,0x0400,'left','shift_08_left405');
+ section(0x0800,0x0400,'right','shift_08_right405');
+ out.push(
+ 'shift_edge405',
+ ' lda world_map_lo205',' sta src_lo',
+ ' lda world_map_hi205',' sta src_hi',
+ ' clc',' lda src_lo',' adc camera_x',' sta src_lo',
+ ' lda src_hi',' adc #$00',' sta src_hi',
+ ' lda direction205',' bne shift_edge_source_ready405',
+ ' clc',' lda src_lo',' adc #$27',' sta src_lo',
+ ' lda src_hi',' adc #$00',' sta src_hi',
+ 'shift_edge_source_ready405',
+ ' lda direction205',' bne shift_edge_right405',
+ ' lda #$27',' sta dst_lo',
+ ' jmp shift_edge_dst_ready405',
+ 'shift_edge_right405',' lda #$00',' sta dst_lo',
+ 'shift_edge_dst_ready405',
+ ' lda back_hi',' sta dst_hi',
+ ' lda #$19',' sta tmp_row',
+ 'shift_edge_loop405',
+ ' ldy #$00',' lda (src_lo),y',' sta (dst_lo),y',
+ ' clc',' lda src_lo',' adc stride_lo205',' sta src_lo',
+ ' lda src_hi',' adc stride_hi205',' sta src_hi',
+ ' clc',' lda dst_lo',' adc #$28',' sta dst_lo',
+ ' lda dst_hi',' adc #$00',' sta dst_hi',
+ ' dec tmp_row',' beq shift_edge_done405',
+ ' jmp shift_edge_loop405',
+ 'shift_edge_done405',' rts'
+ );
+ return out.join('\n')+'\n';
+}
+function colorCode(){
+ return [
+  'c405_src_lo=$70','c405_src_hi=$71',
+  'c405_dst_lo=$72','c405_dst_hi=$73',
+  'c405_left=$74',
+  'color_commit405',
+  ' ldx camera_x',
+  ' lda color405_count,x',' beq color_done405',
+  ' sta c405_left',
+  ' lda color405_ptr_lo,x',' sta c405_src_lo',
+  ' lda color405_ptr_hi,x',' sta c405_src_hi',
+  'color_loop405',
+  ' ldy #$00',' lda (c405_src_lo),y',' sta c405_dst_lo',
+  ' iny',' lda (c405_src_lo),y',' clc',' adc #$d8',' sta c405_dst_hi',
+  ' iny',' lda (c405_src_lo),y',
+  ' ldy #$00',' sta (c405_dst_lo),y',
+  ' clc',' lda c405_src_lo',' adc #$03',' sta c405_src_lo',
+  ' bcc color_no_carry405',' inc c405_src_hi',
+  'color_no_carry405',
+  ' dec c405_left',' bne color_loop405',
+  'color_done405',' rts'
+ ].join('\n')+'\n';
+}
+function patch(source,plan){
+ if(typeof source!=='string'||!source.includes('duration_next205\n')||
+    !source.includes('unpack_frame206\n')||
+    !source.includes('frame205_map_lo\n'))return{source:source,applied:false};
+ var inert='*=$a000\ngroup182_pending\n!byte $00\ngroup182_irq_tick\n rts\ngroup182_step\n rts';
+ if(!source.includes(inert))return{source:source,applied:false,why:'active Group or incompatible engine'};
+ if(source.includes('shift_back405'))throw Error('TEST405: duplicate incremental ASM patch');
+ var mainStage=' lda back_hi\n sta dst_hi\n jsr render_to_dst\n jsr prepare_sparse_colors203\n lda #$01\n sta prep_ready';
+ source=one(source,mainStage,
+   ' lda shift_request405\n beq full_render405\n jsr shift_back405\n jmp render_ready405\n'+
+   'full_render405\n lda back_hi\n sta dst_hi\n jsr render_to_dst\n jsr prepare_sparse_colors203\n'+
+   'render_ready405\n lda #$01\n sta prep_ready','main render');
+ var irq='irq_prep_ready205\n jsr commit_sparse_colors203\n jsr swap_screens';
+ source=one(source,irq,
+   'irq_prep_ready205\n lda shift_request405\n beq commit_old_colors405\n'+
+   ' jsr color_commit405\n jmp commit_colors_done405\n'+
+   'commit_old_colors405\n jsr commit_sparse_colors203\n'+
+   'commit_colors_done405\n jsr swap_screens','IRQ color commit');
+ var queue='irq_queue\n lda #$01\n sta prep_request\n lda #$00\n sta prep_ready';
+ source=one(source,queue,
+   'irq_queue\n lda #$01\n sta shift_request405\n sta prep_request\n lda #$00\n sta prep_ready','scroll boundary queue');
+ var next=' sta frame_request205\n sta prep_request\n lda #$00\n sta prep_ready\nduration_done205';
+ source=one(source,next,
+   ' sta frame_request205\n sta prep_request\n lda #$00\n sta prep_ready\n sta shift_request405\nduration_done205',
+   'frame transition invalidation');
+ var init='jsr load_frame205\n jsr unpack_frame206\n jsr commit_frame205';
+ source=one(source,init,
+   'jsr load_frame205\n lda #$00\n sta shift_request405\n jsr unpack_frame206\n jsr commit_frame205',
+   'initial frame state');
+ source=one(source,'*=$3000\ncharset_bank1',
+   shiftCode()+colorCode()+'shift_request405\n!byte $00\n*=$3000\ncharset_bank1',
+   'ASM code data below charset bank');
+ // All speed settings, ECM bytes, Ping Pong scheduler and compact frame
+ // sources stay byte-identical to their previous export paths.
+ source+='\n'+plan.colors;
+ return{source:source,applied:true,incremental:true,bytes:plan.bytes};
+}
+
+
+function exportECM205206(self,args,profile){
+ var plan=analyze(profile);
+ var frames=synthCollect(self);
+ var stats=encodeCollected(profile,plan,frames);
+ var packed=allocate(frames);
+ var source=patchASM(build206({frames:frames,packed:packed}),plan.palettes);
+ var pingpong=false,optimized=false;
+ var pp=window.RICO_TEST403_FRAME_PINGPONG;
+ if(pp&&pp.request&&pp.patch){
+  var request=pp.request(args,frames.length);
+  if(request){
+   var patchedPP=pp.patch(source,request);
+   if(patchedPP.route!=='TEST205/206/402')throw Error('ECM: no hay scheduler de Ping Pong compatible.');
+   source=patchedPP.source;pingpong=true;
+  }
+ }
+ // Direct character-column shifts + bounded Color RAM deltas; untouched
+ // frame encoding, $D011 ECM palette and source map from the verified route.
+ var fastPlan=incrementalPlan406(frames,packed);
+ if(fastPlan){
+  var advanced=patch(source,fastPlan);
+  if(advanced.applied){source=advanced.source;optimized=true;}
+ }
+ var prg=assemble206(self,source),vic=auditBinary(prg,plan.palettes),
+    integrity=auditPacked(prg,packed,stats);
+ if(!vic.valid||!integrity.valid)throw Error('ECM: verificación del PRG o frames falló.');
+ window.RICO_TEST206_LAST_ECM={
+   mode:'extended',frames:frames.length,direction:frames[frames.length-1].type,
+   palette:plan.palettes,optimized:optimized,packed:integrity.valid,
+   pingpong:pingpong,size:prg.length,fastPlan:fastPlan?{maxChanges:fastPlan.maxChanges,averageChanges:fastPlan.averageChanges}:null
+ };
+ if(!args||args.download!==false){
+  if(typeof window.download!=='function')throw Error('No está disponible window.download.');
+  window.download(prg,(args&&args.filename)||'RICO_ECM_GENERIC_FRAMES.prg','application/prg');
+ }
+ return prg;
+}
+
 ToPRGAdv.prototype.createPRG=function(args){
  var ed=this.editor,frames=ed&&ed.graphic&&ed.graphic.frames||[],dim=ed&&ed.graphic;
  var active=frames.some(function(f){var type=f&&f.ricoMapScrollV1&&f.ricoMapScrollV1.type;return type==='left'||type==='right';});
