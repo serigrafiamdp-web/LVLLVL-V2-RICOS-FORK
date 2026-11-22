@@ -56,3 +56,7 @@ Abrir TEST410, cargar el proyecto actual, exportar sin modificar ticks ni veloci
 No se modifica el editor principal. Checkpoint anterior **TEST406 PASS** intacto: https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test406-flex-ecm-pass-2026-11-21.
 
 **Próximo paso después de confirmar ruta y dibujo correcto:** una optimización gradual (color y buffer), una dirección por vez, basada en un PRG que realmente demuestre la ejecución del motor esperado en VICE.
+
+## Optimización posterior aislada TEST411
+
+TEST410 queda como la versión de movimiento anterior, más lenta pero sin las modificaciones arriesgadas de TEST409. Para probar una optimización conservadora y separada de Up/Down/diagonales se creó [TEST411](../test411-ecm-fast-vertical-colors/README.md): colores verticales precalculados por fase y compositor de filas rápido TEST378 en diagonal, con 24 exportaciones de pruebas PASS. VICE pendiente. La página TEST410 no carga estos módulos nuevos.
