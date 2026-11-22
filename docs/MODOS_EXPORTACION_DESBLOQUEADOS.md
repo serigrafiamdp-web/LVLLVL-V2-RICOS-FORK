@@ -1,0 +1,49 @@
+# LVLLVL RICO — Matriz viva de modos de exportación desbloqueados
+
+**Actualización:** 21/11/2026 (Argentina). **Fuente de verdad del ejecutable:** `gh-pages/index.html`. Esta matriz registra casos recuperados durante las pruebas de **restricciones artificiales, rutas de exportación incorrectas y combinaciones que antes fallaban**, sin inferir que todas las variantes de cada modo están resueltas.
+
+## Estados que utilizamos
+
+- **PASS usuario:** hubo confirmación de funcionamiento para un proyecto concreto; no equivale a cobertura total de esa función.
+- **Integrado / sin PASS independiente:** existe el código o se verificó una construcción puntual, pero queda pendiente una ejecución comparable en VICE.
+- **Pendiente:** la ruta podría descartar datos, fallar, o no tiene compositor para todos los efectos. No se debe etiquetar como desbloqueada.
+
+## Casos documentados
+
+| Test | Combinación / restricción que se trabajó | Resultado concreto | Alcance y reserva |
+|---|---|---|---|
+| **326** | Scroll horizontal: retirar techo de 96 columnas basado en una prueba anterior | Límite tratado según RAM; **245 / 102 columnas son máximos calculados por ruta**, no PASS universal | El ancho verificable depende del motor y de los buffers |
+| **327–328** | Horizontal de **1 frame** con animación de carácter y fondos ECM en vez de degradar el PRG a texto estándar | **TEST328 PASS usuario** para MEGASOFT 100×25 Left 1 px/2 ticks; se registraron fondos 0/8/14 | No demuestra Group ni todas las combinaciones Individual/BANK2 |
+| **363 / 354–355** | Diagonal multiframe y combinaciones Group+frames que algunos routers históricos impedían o sustituían | Rutas integradas y comprobaciones parciales | **No marcar PASS universal en VICE**; chequear efectos y glifos reales |
+| **372** | Export C64 PRG nativo: opción **Extended/EBCM** ignorada por wrappers de Dual BANK | **PASS usuario en LILCHEB**, 26 frames, se respeta modo Extended | No certifica BANK2+EBCM en todas las rutas |
+| **383** | Scroll cardinal Up/Down con un frame, evitando exportaciones congeladas | Exportador aislado conectado en portada | Estado VICE de cada proyecto pendiente en este registro |
+| **397** | Vista de scroll con **41 columnas** rechazaba Window C64 exportable | Se crea Window virtual **40×25** manteniendo área de fuente y centrado | Componente usado en el PASS de NINE OK; no se declara PASS independiente de todas las direcciones |
+| **398–401** | Primeras reparaciones de **11 frames + horizontal + cuatro fondos ECM** | Sin PASS; TEST401 además bloqueó erróneamente por falso SID | Versiones sustituidas; conservar como historia de diagnóstico |
+| **402** | **11 frames**, diez estáticas y última con scroll horizontal, fondos **6/12/14/15**, editor C64 Standard convertido a ECM **solo al exportar** | **PASS del usuario (NINE OK)**; nombre del PRG `RICO_TEST402_ECM_11FRAMES.prg` | Screen 52×25, Window exportada 40×25, BANK1, hasta 64 glifos, sin SID en este caso. [Ficha técnica](../TEST/test402-ecm-no-false-sid/README.md) |
+
+## TEST402: qué se desbloqueó realmente
+
+El problema no era un límite de la Commodore 64 a «10 frames + scroll» ni la necesidad de convertir destructivamente la imagen del editor: la ruta multiframe elegida preservaba el movimiento y la geometría, pero perdía los fondos por celda. TEST402 usa la ruta compacta **TEST206**, codifica `(slot_de_fondo << 6) | glifo`, activa **ECM** con `$D011=$5B` y carga los cuatro colores mediante `$D021–$D024`. Comprueba también los mapas empaquetados en el PRG final. Un valor residual en las opciones de música ya **no simula la presencia de un SID**.
+
+Este PASS suma **una nueva combinación comprobada** a la matriz, pero no desbloquea automáticamente Group Animate, bancos múltiples, SID ni cualquier ECM multiframe.
+
+## Riesgo de regresión abierto y regla de pruebas
+
+La auditoría estática de TEST402 encontró un **posible conflicto de enrutamiento**: otro proyecto que comparta su forma exacta (52×25 / 11 frames / 10 estáticas + 1 horizontal), pero use **C64 Multicolor u otro modo diferente**, podría ser interceptado y rechazado en vez de usar su exportador anterior. **Caso hipotético reproducido con mocks, no fallo reportado por un usuario.**
+
+Antes de editar el adaptador que pasó VICE:
+1. Tomar como referencia [checkpoint TEST402 PASS](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test402-ecm-11frames-pass-2026-11-21), commit `7fc4faa`.
+2. Probar proyecto objetivo NINE OK para verificar que no pierde colores, frames, scroll ni centrado.
+3. Probar un proyecto con modo C64 Multicolor y la misma geometría, y uno de otro tamaño para verificar delegación correcta.
+4. Repetir al menos una exportación de Group Animate, una de diagonal, una con EBCM nativo (LILCHEB), una de Single Frame, y, cuando sea pertinente, una con SID.
+5. Distinguir **test JS / ASM generado / PRG generado / VICE PASS**. Registrar por separado cada resultado.
+
+**No se verificó la matriz completa en VICE el 21/11.** Las pruebas de código confirman que la lógica de datos ECM de TEST401 no cambió en TEST402 y que siete rutas distintas delegaron en simulación; no garantizan la ausencia de regresiones en todas las rutas de producción.
+
+## Documentación relacionada
+
+- [Ficha TEST402 — PASS NINE OK y riesgo conocido](../TEST/test402-ecm-no-false-sid/README.md)
+- [Historial de pruebas](../TEST/README.md)
+- [Auditoría de restricciones TEST330](AUDITORIA_MODOS_Y_EXPORT_TEST330_2026-11-05.md) (registro histórico)
+- [Mapa de exportadores TEST331](MAPA_FEATURES_EXPORT_TEST331_2026-11-05.md) (registro histórico)
+- [ECM horizontal TEST326–328](FEATURES_EXPORT_PRG_ECM_TEST326_328.md) (registro histórico)
