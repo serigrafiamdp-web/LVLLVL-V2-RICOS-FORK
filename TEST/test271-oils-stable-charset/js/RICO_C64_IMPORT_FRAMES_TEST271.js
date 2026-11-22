@@ -230,7 +230,7 @@
         // Reuse a matching tile already in use, then a matching unused tile.
         for(var pass=0;pass<2&&dest<0;pass++){
           for(var j=0;j<256;j++){
-            if((pass===0)!==!!used[j]||claimed[j])continue;
+            if((pass===0)!==!!used[j])continue;
             if(same(existing[j],bytes)){dest=j;break;}
           }
         }
@@ -320,7 +320,10 @@
     var old = this._ricoTest270History || null;
     var initial = !old;
     var blank = blankFirstFrame(editor, layer, graphic);
-    var reuseBlank = initial && blank;
+    var gridW=graphic.getGridWidth(),gridH=graphic.getGridHeight();
+    // A large blank document may already contain a deliberately prepared
+    // charset. Keep its dimensions and append a frame instead of resetting it.
+    var reuseBlank = initial && blank && gridW===40 && gridH===25;
 
     if (old && old.tileSet !== layer.getTileSet()) {
       status('Cambió el tileset del editor; iniciá otra sesión de importación.', true);
