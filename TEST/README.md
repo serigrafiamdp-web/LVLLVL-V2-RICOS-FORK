@@ -23,6 +23,7 @@
 | **402** | **PASS del usuario (NINE OK)**: 11 frames, 10 estáticas + 1 Map Scroll horizontal, **4 fondos ECM 6/12/14/15**, sin SID. [Ficha](test402-ecm-no-false-sid/README.md) · [Matriz de desbloqueos](../docs/MODOS_EXPORTACION_DESBLOQUEADOS.md) |
 | **403** | **PASS del usuario** para **Export → PRG → Frames Ping Pong**, conectado a TEST205/206/402 y TEST355. Sin confirmación individual por ruta o PRG adjunto; pruebas JS/ASM previas también realizadas. [Detalles](test403-export-prg-frames-pingpong/README.md) |
 | **404** | **Experimento aislado (sin PASS):** preparación anticipada del siguiente buffer en scroll horizontal multiframe, velocidades 4–8 px/tick. **No cargado en producción**. [Abrir test](test404-horizontal-scroll-prefetch/index.html) · [Informe](test404-horizontal-scroll-prefetch/README.md) |
+| **405** | **Nuevo motor incremental horizontal ECM:** adapta el shift directo de TEST219, inserta columna de 25 caracteres y usa deltas de Color RAM precalculados. ASM real con 11 frames sintéticas y ECM+Ping Pong **ensambla PASS**; **VICE pendiente**. Aislado, no toca producción. [Abrir test](test405-incremental-horizontal-ecm/index.html) · [Ficha](test405-incremental-horizontal-ecm/README.md) |
 
 ## Carpetas TEST que intervienen en producción
 
