@@ -10,9 +10,9 @@
  */
 (function(){
 'use strict';
-if(window.RICO_TEST408_FLEX_ECM)return;
+if(window.RICO_TEST408_VARIABLE_ECM)return;
 var engine=window.RICO_TEST206_COMPACT_FRAMES;
-var state={version:406,route:'FLEX ECM using TEST206',attempts:0,success:0,
+var state={version:408,route:'FLEX ECM using TEST206',attempts:0,success:0,
   phase:'READY',last:null,lastError:null};
 function hex(v){return '$'+('0'+(v&255).toString(16)).slice(-2);}
 function asCode(v){return Number(v);}
@@ -312,24 +312,7 @@ function install(){
  ToPRGAdv.prototype.createPRG=function(args){
   var profile=identify(this,args||{});
   // TEST408 is restricted to 9-frame ECM; native 11-frame TEST402 remains untouched.
-  if(!profile){
-    var g=this&&this.editor&&this.editor.graphic,
-        fs=g&&g.frames||[];
-    // A copy of NINE OK may have been switched to an unsupported editor
-    // screen mode. Report that explicitly instead of silently exporting
-    // another 2-colour PRG from the older routes.
-    if(g&&g.getGridWidth&&g.getGridHeight&&
-       g.getGridWidth()===52&&g.getGridHeight()===25&&fs.length>=2&&fs.length<=32&&fs.length!==11&&
-       fs.slice(0,-1).every(function(f){return !f.ricoMapScrollV1||!f.ricoMapScrollV1.type;})&&
-       fs[fs.length-1]&&fs[fs.length-1].ricoMapScrollV1&&
-       (fs[fs.length-1].ricoMapScrollV1.type==='right'||fs[fs.length-1].ricoMapScrollV1.type==='left')){
-      state.phase='UNSUPPORTED VIDEO MODE';
-      state.lastError='This project matches NINE OK layout, but the Grid layer is not C64 Standard or C64 ECM. No monochrome PRG was exported.';
-      if(window.alert)window.alert('TEST408 ECM Export: '+state.lastError);
-      return false;
-    }
-    return previous.apply(this,arguments);
-  }
+  if(!profile)return previous.apply(this,arguments);
   if(sidActive(args)){
    state.phase='UNSUPPORTED SID COMBINATION';
    state.lastError='TEST408: ECM horizontal variable-frame output with SID is not verified; export cancelled instead of using an older monochrome route.';
@@ -397,7 +380,7 @@ function install(){
  };
  state.phase='READY';return true;
 }
-window.RICO_TEST408_FLEX_ECM={version:406,state:state,incrementalPlan:incrementalPlan406,
+window.RICO_TEST408_VARIABLE_ECM={version:408,state:state,incrementalPlan:incrementalPlan406,
  identify:identify,analyze:analyze,encode:encodeCollected,patchASM:patchASM,
  auditBinary:auditBinary,auditPacked:auditPacked,sidActive:sidActive,install:install};
 if(!install())console.warn('[RICO TEST408] TEST206 engine unavailable');
