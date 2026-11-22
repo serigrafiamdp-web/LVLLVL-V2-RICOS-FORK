@@ -48,7 +48,9 @@ function vertical(source,p){
  ' lda pixels_per_step\n cmp #$08\n bne fast413_vertical_legacy\n'+
  ' lda ticks_per_step\n cmp #$01\n bne fast413_vertical_legacy\n'+
  ' jmp fast413_coarse_irq\n'+
- 'fast413_vertical_legacy\n lda scroll_type\n beq frame_tick_done\n dec step_counter\n bne frame_tick_done';
+ 'fast413_vertical_legacy\n lda scroll_type\n bne fast413_legacy_nonzero\n jmp frame_tick_done\n'+
+ 'fast413_legacy_nonzero\n dec step_counter\n beq fast413_legacy_step\n jmp frame_tick_done\n'+
+ 'fast413_legacy_step';
  source=once(source,old,wrapped,'existing TEST379 frame_tick_scroll');
  var driver=[
  'fast413_coarse_irq',
