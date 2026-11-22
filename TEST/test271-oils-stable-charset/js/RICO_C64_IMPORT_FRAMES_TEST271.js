@@ -315,8 +315,9 @@
 
     // The LVLLVL layer has one global charset and one screen mode across
     // all its frames. Never corrupt previously imported maps silently.
-    var mode = snap.multicolor ? TextModeEditor.Mode.C64MULTICOLOR :
-                                 TextModeEditor.Mode.TEXTMODE;
+    var mode = snap.ecm ? TextModeEditor.Mode.C64ECM :
+               (snap.multicolor ? TextModeEditor.Mode.C64MULTICOLOR :
+                                  TextModeEditor.Mode.TEXTMODE);
     var old = this._ricoTest270History || null;
     var initial = !old;
     var blank = blankFirstFrame(editor, layer, graphic);
@@ -414,7 +415,7 @@
       this._ricoTest270LastCapture = {
         frame:target, bg:snap.bg, border:snap.border,
         mc1:snap.mc1,mc2:snap.mc2,
-        multicolor:snap.multicolor,bitmap:snap.bitmap
+        multicolor:snap.multicolor,ecm:snap.ecm,bitmap:snap.bitmap
       };
       status('Frame ' + (target+1) + '/' + graphic.getFrameCount() +
         ' capturada (' + this._ricoTest270History.captures +
