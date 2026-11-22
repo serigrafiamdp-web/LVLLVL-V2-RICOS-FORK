@@ -35,7 +35,7 @@ function pad(plan){
   return !f||f.group||f.bank!==1||f.areaHeight!==25||
    f.areaWidth!==(i===10?48:40)||f.rowStride!==f.areaWidth||
    f.map.length!==f.areaWidth*f.areaHeight||
-   f.colors.length!==f.map.length||!f.uniformColor===false&&false;
+   f.colors.length!==f.map.length;
  }))return null;
  // Only last moving frame needs column wrap padding. The initial 10 still
  // frames have cameraX=0 and 40 source columns; contiguous read is safe.
