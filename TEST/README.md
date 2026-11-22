@@ -1,6 +1,6 @@
 # Pruebas TEST y módulos activos de LVLLVL RICO
 
-**Actualizado: 19/11/2026 (Argentina)** · [Nuevas features RICO](../README.md) · [Editor habitual](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/) · [Progreso](../docs/PROGRESO_2026-11-16.md) · [Inventario de features](../docs/FEATURES_RICO_2026-11-17.md)
+**Actualizado: 21/11/2026 (Argentina)** · [Nuevas features RICO](../README.md) · [Editor habitual](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/) · [Progreso](../docs/PROGRESO_2026-11-16.md) · [Inventario de features](../docs/FEATURES_RICO_2026-11-17.md)
 
 ## PASS, regresiones y experimentos recientes
 
@@ -17,6 +17,10 @@
 | 372 | **PASS del usuario**: exportación EBCM restaurada con LILCHEB |
 | 373 | Se renombra menú **Interface → 64tass Export**; integrado, pendiente de PASS visual independiente |
 | 380 | **Remix Tileset**: selección de casillero CUSTOM a la derecha y copia de cualquier glyph SOURCE a ese destino; cursor avanza dentro del mismo BANK. **8 checks JS PASS**, falta PASS visual en navegador. [Detalles](test380-remix-target-cursor/README.md) |
+| 397 | Preview de **41×25**, con Window virtual C64 **40×25** para la exportación horizontal; centrado preservado en el caso TEST402 |
+| 398–400 | Intentos de recuperar color ECM para 11 frames horizontales; **sin PASS** |
+| 401 | Auditoría del mapa ECM empaquetado en el PRG; **FAIL por falsa detección de SID** |
+| **402** | **PASS del usuario (NINE OK)**: 11 frames, 10 estáticas + 1 Map Scroll horizontal, **4 fondos ECM 6/12/14/15**, sin SID. [Ficha](test402-ecm-no-false-sid/README.md) · [Matriz de desbloqueos](../docs/MODOS_EXPORTACION_DESBLOQUEADOS.md) |
 
 ## Carpetas TEST que intervienen en producción
 
@@ -34,8 +38,11 @@ El [manifiesto del 14/11](../docs/MANIFIESTO_SCRIPTS_ACTIVOS_2026-11-14.md) es u
 
 ## Respaldo y normas de prueba
 
+- [Checkpoint 21/11 — TEST402 PASS](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test402-ecm-11frames-pass-2026-11-21) — commit `7fc4faa`.
 - [Checkpoint 16/11 — TEST372 PASS](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test372-pass-2026-11-16).
 - [Checkpoint anterior — TEST369 PASS](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test369-pass-2026-11-16).
 - [Archivo de 39 carpetas antiguas (14/11)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/archive/tests-pre-audit-2026-11-14-test362-pass); [informe](../docs/LIMPIEZA_TESTS_Y_ARCHIVO_2026-11-14.md).
+
+**Riesgo conocido TEST402:** una escena ajena con la misma forma 52×25 / 11 frames pero modo C64 Multicolor puede quedar atrapada por su guarda de modo en vez de delegarse al exportador anterior. En una prueba con mocks se confirmó la intercepción; **no existe un fallo de usuario confirmado**. Mantener checkpoint y retestar antes de cambios.
 
 **Regla:** correcciones aisladas, sin romper exportaciones existentes ni sustituir una función por una versión incompleta. Diferenciar test JavaScript, ASM, PRG generado, PRG funcionando y PASS en VICE. Los proyectos privados de usuarios no se publican.
