@@ -21,6 +21,7 @@
 | **398–401** | Primeras reparaciones de **11 frames + horizontal + cuatro fondos ECM** | Sin PASS; TEST401 además bloqueó erróneamente por falso SID | Versiones sustituidas; conservar como historia de diagnóstico |
 | **402** | **11 frames**, diez estáticas y última con scroll horizontal, fondos **6/12/14/15**, editor C64 Standard convertido a ECM **solo al exportar** | **PASS del usuario (NINE OK)**; nombre del PRG `RICO_TEST402_ECM_11FRAMES.prg` | Screen 52×25, Window exportada 40×25, BANK1, hasta 64 glifos, sin SID en este caso. [Ficha técnica](../TEST/test402-ecm-no-false-sid/README.md) |
 | **403** | **Export → PRG → Frames Ping Pong:** opción original ignorada por schedulers de multiframe RICO | **PASS comunicado por el usuario** para TEST403; pruebas JS/ASM anteriores también PASS | TEST205/206/402 horizontales y TEST355 Group-only compatibles en código. No se especificó qué combinación concreta aprobó; sin PASS separado por motor, SID o ECM. [Ficha técnica](../TEST/test403-export-prg-frames-pingpong/README.md) |
+| **404** | Optimización experimental del scroll horizontal a 4–8 px/tick | **JS/ASM sintético PASS; no VICE**; página aislada, sin cambios al editor normal | Prefetch anticipado para motor TEST205/206 sin SID/Group, requiere verificación A/B contra TEST403. [Informe](../TEST/test404-horizontal-scroll-prefetch/README.md) |
 
 ## TEST403: Ping Pong del orden de frames del PRG
 
