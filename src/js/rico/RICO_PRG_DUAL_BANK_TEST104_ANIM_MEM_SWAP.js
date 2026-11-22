@@ -270,6 +270,14 @@
   ToPRGAdv.prototype.createPRG = function(args) {
     args = args || {};
 
+    // TEST404: Dual-bank Standard patch must never rewrite an ECM PRG.
+    // Pass Extended Color Mode to the native exporter, preserving $D011,
+    // four background registers and the 64-glyph charset layout.
+    if(args.mode === 'extended') {
+      console.info('[RICO TEST404] ECM bypasses TEST104 Standard-only bank patch.');
+      return previousCreatePRG.call(this, args);
+    }
+
     var safeArgs = {};
     for(var key in args) if(args.hasOwnProperty(key)) safeArgs[key] = args[key];
 
