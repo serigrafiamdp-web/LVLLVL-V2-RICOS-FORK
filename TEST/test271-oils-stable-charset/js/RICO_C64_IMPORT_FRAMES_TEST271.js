@@ -183,6 +183,91 @@
     return true;
   }
 
+
+  // Add captured 8x8 shapes to *unused* shared tile IDs and remap new frame
+  // cells. Never write a tile referenced by an earlier frame. A 52x28 map
+  // continues to be 52x28: the 40x25 C64 capture goes into its camera Window.
+  function prepareAppendCharset(editor,graphic,layer,snap) {
+    var charset=layer.getTileSet();
+    var tiles=charset&&typeof charset.getData==='function'?charset.getData():null;
+    var tileCount=charset&&typeof charset.getTileCount==='function'?charset.getTileCount():tiles&&tiles.length;
+    if(!tiles||!tileCount||tileCount<256||typeof charset.setTileData!=='function')
+      throw Error('El tileset debe tener 256 caracteres editables y permitir escribir nuevos tiles.');
+    var used=new Uint8Array(256),frameCount=graphic.getFrameCount();
+    var width=graphic.getGridWidth(),height=graphic.getGridHeight();
+    for(var frame=0;frame<frameCount;frame++){
+      for(var y=0;y<height;y++)for(var x=0;x<width;x++){
+        var old=layer.getCell({x:x,y:y,frame:frame});
+        var id=old&&Number(old.t);
+        if(Number.isInteger(id)&&id>=0&&id<256)used[id]=1;
+      }
+    }
+    var map=new Int16Array(256),planned=[],claimed=new Uint8Array(256);
+    for(var n=0;n<256;n++)map[n]=-1;
+    var sourceUsed=new Uint8Array(256);
+    for(var i=0;i<1000;i++)sourceUsed[snap.ecm?(snap.screen[i]&63):snap.screen[i]]=1;
+    function bitmap(index){
+      var shape=tiles[index];
+      if(!shape||shape.length<64)return null;
+      var bytes=new Uint8Array(8);
+      for(var row=0;row<8;row++){
+        var octet=0;
+        for(var col=0;col<8;col++)if(shape[row*8+col])octet|=(128>>col);
+        bytes[row]=octet;
+      }
+      return bytes;
+    }
+    var existing=Array.from({length:256},(_,i)=>bitmap(i));
+    function same(a,b){if(!a||!b)return false;for(var q=0;q<8;q++)if(a[q]!==b[q])return false;return true;}
+    var written=0,reused=0;
+    for(var code=0;code<256;code++) {
+      if(!sourceUsed[code])continue;
+      var bytes=snap.chars.subarray(code*8,code*8+8);
+      var dest=-1;
+      // Prefer the original ID if the same glyph is already there.
+      if(same(existing[code],bytes))dest=code;
+      if(dest<0){
+        // Reuse a matching tile already in use, then a matching unused tile.
+        for(var pass=0;pass<2&&dest<0;pass++){
+          for(var j=0;j<256;j++){
+            if((pass===0)!==!!used[j]||claimed[j])continue;
+            if(same(existing[j],bytes)){dest=j;break;}
+          }
+        }
+      }
+      // Pick a private free ID. Prefer the source index if genuinely unused,
+      // otherwise an empty high slot; user-prepared unused slots are allowed.
+      if(dest<0) {
+        if(!used[code]&&!claimed[code])dest=code;
+        if(dest<0){
+          for(j=255;j>=0;j--) {
+            if(used[j]||claimed[j])continue;
+            if(existing[j]&&existing[j].every(function(v){return v===0;})){dest=j;break;}
+          }
+        }
+        if(dest<0)for(j=255;j>=0;j--)if(!used[j]&&!claimed[j]){dest=j;break;}
+        if(dest<0)throw Error('No hay tiles libres para incorporar '+code+'. Liberá posiciones que no usen otras frames.');
+        planned.push({id:dest,source:code,bytes:new Uint8Array(bytes)});
+        existing[dest]=new Uint8Array(bytes);
+        written++;
+      }else reused++;
+      claimed[dest]=1;map[code]=dest;
+    }
+    return {map:map,writes:planned,added:written,reused:reused,sourceCount:written+reused,
+      occupied:used.reduce(function(n,v){return n+(v?1:0);},0)};
+  }
+
+  function captureDestination(graphic) {
+    var width=graphic.getGridWidth(),height=graphic.getGridHeight();
+    if(width<40||height<25)throw Error('La grilla debe tener al menos 40×25 para importar la captura completa.');
+    var fs=graphic.frames||[],last=fs.length?fs[fs.length-1]:null;
+    var win=last&&last.ricoWindowDimensionV1||{};
+    var x=Number(win.x),y=Number(win.y);
+    if(!Number.isInteger(x)||x<0||x+40>width)x=0;
+    if(!Number.isInteger(y)||y<0||y+25>height)y=0;
+    return {x:x,y:y,width:width,height:height};
+  }
+
   function doCapture() {
     var editor = this.editor;
     var graphic = editor && editor.graphic;
@@ -245,33 +330,28 @@
       status('Modo VIC diferente. Esta prueba no mezcla HiRes y Multicolor en una capa.', true);
       return false;
     }
-    if (old && !charsetMatches(layer.getTileSet(), snap)) {
-      status('El juego cambió caracteres usados. No sobrescribo el tileset de las frames anteriores.', true);
+    // Preserve the shared mode: only newly appended frames/tiles are changed.
+    // If the VIC uses a different layer-wide mode, changing it here would
+    // reinterpret earlier frames; refuse that specific incompatibility.
+    if (!reuseBlank && layer.getScreenMode && layer.getScreenMode() !== mode) {
+      status('El modo C64 de la captura es distinto del modo global de esta capa; no puedo mezclar los dos sin cambiar las frames anteriores.', true);
       return false;
     }
-    if (!old && !blank) {
-      if (!charsetMatches(layer.getTileSet(), snap)) {
-        status('Este documento ya tiene gráficos y otro charset. Probá con un proyecto vacío para protegerlos.', true);
-        return false;
-      }
-      if (layer.getScreenMode && layer.getScreenMode() !== mode) {
-        status('La capa existente usa otro modo de pantalla. Abrí un proyecto nuevo.', true);
-        return false;
-      }
-    }
-
-    var gw = graphic.getGridWidth ? graphic.getGridWidth() : graphic.gridWidth;
-    var gh = graphic.getGridHeight ? graphic.getGridHeight() : graphic.gridHeight;
-    if ((gw !== 40 || gh !== 25) && !reuseBlank) {
-      status('Para no modificar otros mapas, esta captura requiere una grilla 40×25.', true);
+    var gw=graphic.getGridWidth(),gh=graphic.getGridHeight(),destination,charsetPlan=null;
+    try{
+      destination=captureDestination(graphic);
+      if(!reuseBlank)charsetPlan=prepareAppendCharset(editor,graphic,layer,snap);
+    }catch(preflightError){
+      status('No se pudo preparar la nueva frame: '+(preflightError.message||preflightError),true);
       return false;
     }
-
-    var countBefore = graphic.getFrameCount();
+    var countBefore=graphic.getFrameCount();
     var target;
     try {
-      if (gw !== 40 || gh !== 25) {
+      if (reuseBlank && (gw !== 40 || gh !== 25)) {
+        // Resize only the verified single empty starter document.
         graphic.setGridDimensions({width:40, height:25});
+        destination={x:0,y:0,width:40,height:25};
       }
       if (reuseBlank) {
         target = 0;
@@ -285,8 +365,18 @@
           updateBlankCells:false,updateSortMethods:true
         });
       } else {
-        // Insert explicitly after the FINAL frame, never in the middle.
-        target = graphic.insertFrame(countBefore - 1);
+        // The earlier frames retain their original charset and screen cells.
+        // Apply only preflighted tiles not referenced in any earlier frame.
+        var targetSet=layer.getTileSet();
+        charsetPlan.writes.forEach(function(write) {
+          var pixelData=[];
+          for(var row=0;row<8;row++)for(var col=0;col<8;col++)
+            pixelData.push((write.bytes[row]>>(7-col))&1);
+          targetSet.setTileData(write.id,pixelData);
+        });
+        if(charsetPlan.writes.length)
+          editor.tileSetManager.tileSetUpdated({updateBlankCells:false,updateSortMethods:true});
+        target=graphic.insertFrame(countBefore-1);
         framesUI.gotoFrame(target);
       }
       layer.setBackgroundColor(snap.bg);
@@ -298,12 +388,14 @@
       for (var y=0;y<25;y++) {
         for (var x=0;x<40;x++) {
           var idx=y*40+x, t=snap.screen[idx];
-          args.x=x;args.y=y;args.t=t;args.fc=snap.colors[idx];
+          var sourceGlyph=snap.ecm?(t&63):t;
+          args.x=x+destination.x;args.y=y+destination.y;
+          args.t=charsetPlan?charsetPlan.map[sourceGlyph]:sourceGlyph;
+          args.fc=snap.colors[idx];
           args.bc=editor.colorPaletteManager.noColor;
           if (snap.ecm) {
             args.bc=[snap.bg,snap.mc1,snap.mc2,
               c64_vicReadRegister(0x24)&15][(t>>6)&3];
-            args.t=t&63;
           }
           layer.setCell(args);
         }
@@ -323,7 +415,10 @@
       };
       status('Frame ' + (target+1) + '/' + graphic.getFrameCount() +
         ' capturada (' + this._ricoTest270History.captures +
-        ' capturas). Warp y volvé a importar otro nivel.' +
+        ' capturas). '+(charsetPlan?
+          ('Charset: '+charsetPlan.added+' tiles escritos, '+charsetPlan.reused+
+           ' reutilizados. Captura en X'+destination.x+' Y'+destination.y+'. ')
+          :'')+'Warp y volvé a importar otro nivel.' +
         (snap.sourceMode ? ' Fuente: '+snap.sourceMode+', nivel '+snap.level+'.' : '') +
         (snap.bitmap ? ' Nota: VIC bitmap/raster activo; verificar el resultado.' : ''), false);
       return true;
@@ -379,9 +474,10 @@
   };
 
   window.RICO_TEST270_CAPTURE = {
-    version:'TEST271',
+    version:'TEST411',
+    prepareAppendCharset:prepareAppendCharset,captureDestination:captureDestination,
     last:function(instance){return instance && instance._ricoTest270LastCapture;},
     capture:function(instance){return doCapture.call(instance);}
   };
-  console.log('[TEST271] Oil\'s Well reference captured from local PRG; other C64 imports unchanged.');
+  console.log('[TEST411] C64 PRG Capture appends frames and remaps new glyphs to unused shared tile slots.');
 })();
