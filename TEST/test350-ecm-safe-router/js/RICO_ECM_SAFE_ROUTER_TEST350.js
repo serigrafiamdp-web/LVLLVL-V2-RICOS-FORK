@@ -480,6 +480,12 @@ function build412(p){
  return {asm:a.join('\n')+'\n',patchBytes:bytes,writes:writes};
 }
 function export412(self,args){
+ if(args&&(args.sidData||args.musicData||args.music==='sid'))
+  throw Error('ECM: el exportador de frames fijas no puede mezclar SID. No se omite la música silenciosamente.');
+ var sidState=window.RICO_TEST207_ORIGINAL_SID&&window.RICO_TEST207_ORIGINAL_SID.getState&&
+    window.RICO_TEST207_ORIGINAL_SID.getState();
+ if(sidState&&sidState.enabled)
+  throw Error('ECM: SID activo; este motor de frames fijas aún no admite música.');
  var p=collect412(self),b=build412(p),asm=typeof g_app!=='undefined'&&g_app&&g_app.assembler;
  if(!asm)throw Error('ECM: falta el ensamblador del editor.');
  var r=asm.assemble(b.asm,0x0801);
