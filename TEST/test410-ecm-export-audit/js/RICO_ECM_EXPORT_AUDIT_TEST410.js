@@ -98,7 +98,7 @@ function install(){
    outputFile:requested?p.expectedFile:'none (test)',routeSuccess:after};
   if(requested){
    // Re-issue the exact already-verified PRG download, once.
-   priorDownload(held[0].data,held[0].name,held[0].mime);
+   priorDownload.call(window,held[0].data,held[0].name,held[0].mime);
   }
   return output;
  };
