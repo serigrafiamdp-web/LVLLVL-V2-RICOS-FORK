@@ -1,8 +1,11 @@
 # Documentación técnica de LVLLVL RICO
 
-**Actualizada: 17/11/2026 (Argentina)** · [README principal con nuevas features RICO](../README.md) · [Editor público](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/)
+**Actualizada: 21/11/2026 (Argentina)** · [README principal con nuevas features RICO](../README.md) · [Editor público](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/)
 
 ## Novedades y progreso
+
+- [**Matriz viva: modos de exportación desbloqueados**](MODOS_EXPORTACION_DESBLOQUEADOS.md): restricciones históricas, evidencia PASS y combinaciones pendientes.
+- [**TEST402 — ECM 11 frames + horizontal, cuatro fondos**](../TEST/test402-ecm-no-false-sid/README.md): **PASS informado por el usuario para NINE OK**, checkpoint de código `7fc4faa`, alcance y posible colisión de router descritos.
 
 - [**Inventario actualizado de funciones RICO (17/11)**](FEATURES_RICO_2026-11-17.md): qué existe en la interfaz, qué tiene PASS y qué sigue experimental.
 - [**Progreso del 16/11 — TEST364–372**](PROGRESO_2026-11-16.md): estados de PASS, fuentes y exportaciones pendientes.
@@ -28,6 +31,6 @@
 
 Las fechas 04/11 y 14/11 de archivos históricos **son correctas para esos registros**. Lo que se corrigió es la **fecha del estado actual de los índices**, ahora 16/11.
 
-**Reglas:** desarrollar en `gh-pages`, mantener orden de wrappers, no agregar restricciones globales, separar PASS del usuario, test JS, ensamblado y VICE. No publicar proyectos privados de prueba sin permiso.
+**Reglas:** desarrollar en `gh-pages`, mantener orden de wrappers, no agregar restricciones globales, separar PASS del usuario, test JS, ensamblado y VICE. **La corrección TEST402 no constituye garantía de ausencia de regresiones**: revisar el caso 52×25 / 11 frames con C64 Multicolor documentado en la matriz. No publicar proyectos privados de prueba sin permiso.
 
 [Volver a nuevas features](../README.md) · [Índice de TEST](../TEST/README.md)
