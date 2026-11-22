@@ -336,6 +336,171 @@ function assemble(source,plan){
  * renderer. ALL other combinations delegate to the previous exporter with
  * original arguments and project state unmodified.
  */
+
+/* TEST412: Native generic ECM animation exporter, static 40x25 viewport of
+   any larger document. 64 physical glyphs, four backgrounds per frame,
+   change-only 6510 speedcode. No Map Scroll, no project mutation. */
+function eligible412(self){
+ var e=self&&self.editor,g=e&&e.graphic,fs=g&&g.frames,
+     l=e&&e.layers&&e.layers.getSelectedLayerObject&&e.layers.getSelectedLayerObject();
+ if(!g||!l||!fs||fs.length<2||fs.length>255||g.getGridWidth()<40||
+    g.getGridHeight()<25||!l.getScreenMode||l.getScreenMode()!=='c64ecm')return false;
+ // The original short 40x25/<=10-frame raster route remains unchanged.
+ if(g.getGridWidth()===40&&g.getGridHeight()===25&&fs.length<=10)return false;
+ return fs.every(function(fr){
+  var t=String(fr&&fr.ricoMapScrollV1&&fr.ricoMapScrollV1.type||'').toLowerCase();
+  return !t||t==='off'||t==='none';
+ });
+}
+function collect412(self){
+ var e=self.editor,g=e.graphic,fs=g.frames,l=e.layers.getSelectedLayerObject(),
+     ts=l.getTileSet(),glyphs=[],out=[],last=null;
+ if(!ts||!ts.tileData||ts.tileData.length<64||ts.getTileWidth()!=8||ts.getTileHeight()!=8)
+   throw Error('ECM: charset C64 8x8 incompleto.');
+ if(fs.some(function(f){return (f.charsetBank||1)===2;}))
+   throw Error('ECM: BANK2 no admitido en frames fijas.');
+ var rec=ts.getDocRecord&&ts.getDocRecord(),group=rec&&rec.data&&rec.data.ricoGroupAnimationsV1||{};
+ if(Object.keys(group).some(function(k){return Array.isArray(group[k])&&group[k].some(function(v){return v&&v.type;});}))
+   throw Error('ECM: Group Animate activo; se requiere compositor combinado.');
+ for(var i=0;i<64;i++){
+   var tile=ts.tileData[i],pixels=tile&&tile.data&&tile.data[0];
+   if(!pixels||pixels.length!==64)throw Error('ECM: glifo '+i+' inválido.');
+   if(tile.props&&tile.props.animated&&tile.props.animated!=='none')throw Error('ECM: Character Animate activo.');
+   for(var y=0;y<8;y++){var b=0;for(var x=0;x<8;x++)if(pixels[y*8+x])b|=128>>x;glyphs.push(b);}
+ }
+ for(var f=0;f<fs.length;f++){
+  var win=fs[f].ricoWindowDimensionV1||{},ox=Number(win.x),oy=Number(win.y),
+      W=g.getGridWidth(),H=g.getGridHeight();
+  if(!Number.isInteger(ox)||ox<0||ox+40>W)ox=0;
+  if(!Number.isInteger(oy)||oy<0||oy+25>H)oy=0;
+  var bg=Number(l.getBackgroundColor(f)),border=Number(l.getBorderColor(f)),
+      cells=[],need=new Set([bg]);
+  if(!Number.isInteger(bg)||bg<0||bg>15||!Number.isInteger(border)||border<0||border>15)
+    throw Error('ECM: fondo global inválido en frame '+(f+1));
+  for(var row=0;row<25;row++)for(var col=0;col<40;col++){
+    var c=l.getCell({x:ox+col,y:oy+row,frame:f})||{},
+        id=Number(c.t),fg=Number(c.fc),bc=Number(c.bc);
+    if(!Number.isInteger(id)||id<0||id>63)
+      throw Error('ECM: glifo '+id+' fuera de 0..63 en frame '+(f+1)+' X'+(ox+col)+' Y'+(oy+row));
+    if(c.bc===undefined||c.bc===null||bc<0)bc=bg;
+    if(!Number.isInteger(bc)||bc<0||bc>15||!Number.isInteger(fg)||fg<0||fg>15)
+      throw Error('ECM: color de celda inválido en frame '+(f+1));
+    cells.push([id,fg,bc]);need.add(bc);
+  }
+  if(need.size>4)throw Error('ECM: frame '+(f+1)+' usa '+need.size+
+    ' fondos ('+Array.from(need).join(',')+'); máximo cuatro.');
+  var pal=last?last.slice():[bg];pal[0]=bg;
+  Array.from(need).sort(function(a,b){return a-b;}).forEach(function(c){
+   if(pal.indexOf(c)>=0)return;
+   for(var k=1;k<4;k++)if(k>=pal.length||!need.has(pal[k])){pal[k]=c;return;}
+   throw Error('ECM: error de asignación de fondos.');
+  });
+  while(pal.length<4)pal.push(bg);last=pal;
+  var screen=[],colors=[];
+  cells.forEach(function(c){screen.push(c[0]|(pal.indexOf(c[2])<<6));colors.push(c[1]);});
+  var dur=Number(fs[f].duration);
+  try{if(g.getFrameDuration)dur=Number(g.getFrameDuration(f));}catch(ex){}
+  if(!Number.isInteger(dur)||dur<1||dur>65535)throw Error('ECM: duración inválida frame '+(f+1));
+  out.push({screen:screen,colors:colors,pal:pal,border:border,dur:dur});
+ }
+ return {frames:out,charset:glyphs};
+}
+function build412(p){
+ var fs=p.frames,N=fs.length,a=[],bytes=0,writes=0;
+ function H(v){return '$'+('0'+(v&255).toString(16)).slice(-2);}
+ function A(v){return '$'+('0000'+(v&65535).toString(16)).slice(-4);}
+ function emit(){for(var k=0;k<arguments.length;k++)a.push(arguments[k]);}
+ function table(name,v){emit(name);for(var i=0;i<v.length;i+=16)emit('!byte '+v.slice(i,i+16).map(H).join(','));}
+ emit('*=$0801','!byte $0b,$08,$0a,$00,$9e,$38,$31,$39,$32,$00,$00,$00',
+  '*=$2000',
+  'fi=$02','tlo=$03','thi=$04','ready=$05','jump_lo=$08','jump_hi=$09',
+  'start',' sei',' lda #$35',' sta $01',' lda #$0b',' sta $d011',
+  ' lda #$7f',' sta $dc0d',' sta $dd0d',' lda $dc0d',' lda $dd0d',
+  ' lda $dd00',' and #$fc',' ora #$03',' sta $dd00',
+  ' lda #$00',' sta $d015',' lda #$08',' sta $d016',
+  ' lda #$1e',' sta $d018',' ldx #$00',
+  'initial_copy',
+  ' lda $4000,x',' sta $0400,x',' lda $4100,x',' sta $0500,x',
+  ' lda $4200,x',' sta $0600,x',' lda $4300,x',' sta $0700,x',
+  ' lda $4400,x',' sta $d800,x',' lda $4500,x',' sta $d900,x',
+  ' lda $4600,x',' sta $da00,x',' lda $4700,x',' sta $db00,x',
+  ' inx',' bne initial_copy',
+  ' lda #$00',' sta fi',' sta ready',' jsr set_palette',' jsr set_duration',
+  ' lda #$fc',' sta $d012',
+  ' lda #<irq',' sta $fffe',' lda #>irq',' sta $ffff',
+  ' lda #$01',' sta $d019',' sta $d01a',' cli',
+  ' lda #$5b',' sta $d011',
+  'main',' lda ready',' beq main',
+  ' lda #$0b',' sta $d011',' lda #$00',' sta ready',
+  ' inc fi',' lda fi',' cmp #'+H(N),' bcc frame_ok',
+  ' lda #$00',' sta fi',
+  'frame_ok',' jsr change_frame',' jsr set_palette',' jsr set_duration',
+  ' lda #$5b',' sta $d011',' jmp main',
+  'irq',' pha',' txa',' pha',' tya',' pha',' lda #$01',' sta $d019',
+  ' lda ready',' bne irq_exit',' lda tlo',' bne dec_low',
+  ' lda thi',' beq irq_fire',' dec thi',
+  'dec_low',' dec tlo',' lda tlo',' ora thi',' bne irq_exit',
+  'irq_fire',' lda #$01',' sta ready',
+  'irq_exit',' pla',' tay',' pla',' tax',' pla',' rti',
+  'set_palette',' ldx fi',
+  ' lda bg0,x',' sta $d021',' lda bg1,x',' sta $d022',
+  ' lda bg2,x',' sta $d023',' lda bg3,x',' sta $d024',
+  ' lda borders,x',' sta $d020',' rts',
+  'set_duration',' ldx fi',' lda dura_lo,x',' sta tlo',
+  ' lda dura_hi,x',' sta thi',' rts',
+  'change_frame',' ldx fi',' lda ptrlo,x',' sta jump_lo',
+  ' lda ptrhi,x',' sta jump_hi',' jmp (jump_lo)');
+ for(var c=0;c<4;c++)table('bg'+c,fs.map(function(f){return f.pal[c];}));
+ table('borders',fs.map(function(f){return f.border;}));
+ table('dura_lo',fs.map(function(f){return f.dur&255;}));
+ table('dura_hi',fs.map(function(f){return f.dur>>8;}));
+ emit('ptrlo','!byte '+fs.map(function(f,i){return '<delta_'+i;}).join(','),
+      'ptrhi','!byte '+fs.map(function(f,i){return '>delta_'+i;}).join(','));
+ emit('*=$3800');table('chars',p.charset);
+ emit('*=$4000');table('screen0',fs[0].screen.concat(Array(24).fill(0)));
+ emit('*=$4400');table('color0',fs[0].colors.concat(Array(24).fill(0)));
+ emit('*=$4800');
+ fs.forEach(function(f,i){
+   emit('delta_'+i);
+   [{addr:0x400,old:fs[(i+N-1)%N].screen,now:f.screen},
+    {addr:0xd800,old:fs[(i+N-1)%N].colors,now:f.colors}].forEach(function(b){
+      var groups={};
+      for(var j=0;j<1000;j++)if(b.old[j]!==b.now[j]){
+        var key=b.now[j];if(!groups[key])groups[key]=[];
+        groups[key].push(b.addr+j);writes++;
+      }
+      Object.keys(groups).map(Number).sort(function(a,b){return a-b;}).forEach(function(v){
+        emit(' lda #'+H(v));bytes+=2;
+        groups[v].forEach(function(addr){emit(' sta '+A(addr));bytes+=3;});
+      });
+   });
+   emit(' rts');bytes++;
+ });
+ if(0x4800+bytes>=0xc000)throw Error('ECM: RAM insuficiente para '+bytes+' bytes de cambios.');
+ return {asm:a.join('\n')+'\n',patchBytes:bytes,writes:writes};
+}
+function export412(self,args){
+ var p=collect412(self),b=build412(p),asm=typeof g_app!=='undefined'&&g_app&&g_app.assembler;
+ if(!asm)throw Error('ECM: falta el ensamblador del editor.');
+ var r=asm.assemble(b.asm,0x0801);
+ if(!r||!r.success)throw Error('ECM ASM: '+(r&&r.errors||[]).map(function(e){return e.message||String(e);}).join(' | '));
+ if(r.start!==0x0801||r.end>=0xc000)throw Error('ECM: memoria PRG fuera de rango.');
+ var m=asm.getMemory();
+ for(var i=0;i<512;i++)if((m[0x3800+i]&255)!==p.charset[i])throw Error('ECM: charset incorrecto en byte '+i);
+ for(i=0;i<1000;i++)if((m[0x4000+i]&255)!==p.frames[0].screen[i]||
+                         (m[0x4400+i]&255)!==p.frames[0].colors[i])throw Error('ECM: datos iniciales corruptos en byte '+i);
+ var prg=new Uint8Array(2+r.end-r.start);
+ prg[0]=r.start&255;prg[1]=r.start>>8;
+ for(i=r.start;i<r.end;i++)prg[2+i-r.start]=m[i]&255;
+ self.prg=prg;window.RICO_TEST350_LAST_REPORT={status:'TEST412 ECM PENDIENTE VICE',
+    frames:p.frames.length,palettes:p.frames.map(function(f){return f.pal;}),
+    patchBytes:b.patchBytes,writes:b.writes,size:prg.length};
+ if(args&&args.download===false)return prg;
+ if(typeof window.download!=='function')throw Error('ECM: función de descarga no disponible.');
+ window.download(prg,String(args&&args.filename||'RICO_BRUJO').replace(/\.prg$/i,'')+'_ECM412.prg','application/prg');
+ return prg;
+}
+
 function route350(self,args){
  var ed=self&&self.editor,g=ed&&ed.graphic,
      layer=ed&&ed.layers&&ed.layers.getSelectedLayerObject&&ed.layers.getSelectedLayerObject(),
@@ -369,6 +534,14 @@ function route350(self,args){
  return null;
 }
 ToPRGAdv.prototype.createPRG=function(args){
+ if(eligible412(this)){
+  try{return export412(this,args||{});}
+  catch(e){window.RICO_TEST350_LAST_ERROR=String(e&&e.message||e);
+    console.error('[GENERIC ECM 412]',e);
+    if(typeof window.alert==='function')window.alert('ECM: '+window.RICO_TEST350_LAST_ERROR);
+    return false;}
+ }
+
  var ed=this.editor,layer=ed&&ed.layers&&ed.layers.getSelectedLayerObject&&ed.layers.getSelectedLayerObject(),
      mode=layer&&layer.getScreenMode&&layer.getScreenMode(),
      fs=ed&&ed.graphic&&ed.graphic.frames||[];
@@ -420,7 +593,7 @@ ToPRGAdv.prototype.createPRG=function(args){
   return false;
  }
 };
-window.RICO_TEST350_STATIC_ECM={version:VERSION,collect:collect,build:build};
+window.RICO_TEST350_STATIC_ECM={version:VERSION,collect:collect,build:build,generic412:{candidate:eligible412,collect:collect412,build:build412}};
 console.log('[RICO TEST350] EBCM static delta-frame exporter installed; Map Scroll engines untouched.');
 
 window.RICO_TEST350_BUILD_ID='TEST350 STATIC EBCM 20261109-A1 FREE ROUTING';
