@@ -354,7 +354,7 @@ function eligible412(self){
 }
 function collect412(self){
  var e=self.editor,g=e.graphic,fs=g.frames,l=e.layers.getSelectedLayerObject(),
-     ts=l.getTileSet(),glyphs=[],out=[],last=null;
+     ts=l.getTileSet(),glyphs=[],glyphTypes=[],out=[],last=null;
  if(!ts||!ts.tileData||ts.tileData.length<64||ts.getTileWidth()!=8||ts.getTileHeight()!=8)
    throw Error('ECM: charset C64 8x8 incompleto.');
  if(fs.some(function(f){return (f.charsetBank||1)===2;}))
@@ -366,11 +366,18 @@ function collect412(self){
    var tile=ts.tileData[i],pixels=tile&&tile.data&&tile.data[0];
    if(!pixels||pixels.length!==64)throw Error('ECM: glifo '+i+' inválido.');
    if(tile.props&&tile.props.animated&&tile.props.animated!=='none')throw Error('ECM: Character Animate activo.');
-   for(var y=0;y<8;y++){var b=0;for(var x=0;x<8;x++)if(pixels[y*8+x])b|=128>>x;glyphs.push(b);}
+   var filled=0;
+   for(var y=0;y<8;y++){var b=0;for(var x=0;x<8;x++){if(pixels[y*8+x]){b|=128>>x;filled++;}}glyphs.push(b);}
+   glyphTypes.push(filled===0?'empty':filled===64?'solid':'mixed');
  }
  for(var f=0;f<fs.length;f++){
   var win=fs[f].ricoWindowDimensionV1||{},ox=Number(win.x),oy=Number(win.y),
       W=g.getGridWidth(),H=g.getGridHeight();
+  var vw=Number(win.width),vh=Number(win.height);
+  // C64 screen is 40x25: center an oversized editor viewport instead of
+  // silently taking its left corner (e.g. 52-wide window -> X+6).
+  if(Number.isInteger(vw)&&vw>40)ox+=Math.floor((vw-40)/2);
+  if(Number.isInteger(vh)&&vh>25)oy+=Math.floor((vh-25)/2);
   if(!Number.isInteger(ox)||ox<0||ox+40>W)ox=0;
   if(!Number.isInteger(oy)||oy<0||oy+25>H)oy=0;
   var bg=Number(l.getBackgroundColor(f)),border=Number(l.getBorderColor(f)),
@@ -385,7 +392,13 @@ function collect412(self){
     if(c.bc===undefined||c.bc===null||bc<0)bc=bg;
     if(!Number.isInteger(bc)||bc<0||bc>15||!Number.isInteger(fg)||fg<0||fg>15)
       throw Error('ECM: color de celda inválido en frame '+(f+1));
-    cells.push([id,fg,bc]);need.add(bc);
+    // Only visible pixel colors count: a solid glyph hides its background,
+    // and an empty glyph hides its foreground. Both canonicalizations keep
+    // EVERY rendered pixel unchanged while preventing redundant RAM writes.
+    var kind=glyphTypes[id],sourceFg=fg,sourceBg=bc;
+    if(kind==='empty')fg=0;
+    if(kind==='solid')bc=bg;
+    cells.push([id,fg,bc,sourceFg,sourceBg]);need.add(bc);
   }
   if(need.size>4)throw Error('ECM: frame '+(f+1)+' usa '+need.size+
     ' fondos ('+Array.from(need).join(',')+'); máximo cuatro.');
@@ -397,13 +410,38 @@ function collect412(self){
   });
   while(pal.length<4)pal.push(bg);last=pal;
   var screen=[],colors=[];
-  cells.forEach(function(c){screen.push(c[0]|(pal.indexOf(c[2])<<6));colors.push(c[1]);});
+  cells.forEach(function(c,position){
+    var slot=pal.indexOf(c[2]);
+    if(slot<0)throw Error('ECM: falta fondo en frame '+(f+1)+', celda '+position);
+    var code=c[0]|(slot<<6);
+    screen.push(code);colors.push(c[1]);
+    // Pixel-by-pixel proof: the C64 charset, foreground and selected
+    // $D021-$D024 slot must reproduce the source cell, not merely its colors.
+    var glyph=code&63,bgFromReg=pal[code>>>6];
+    for(var row=0;row<8;row++){
+      var pixels=glyphs[glyph*8+row];
+      for(var col=0;col<8;col++){
+        var ink=(pixels&(128>>col))!==0,
+            expected=ink?c[3]:c[4],
+            encoded=ink?c[1]:bgFromReg;
+        if(expected!==encoded)
+          throw Error('ECM: diferencia real de color en frame '+(f+1)+
+            ', celda '+position+', píxel '+col+','+row);
+      }
+    }
+  });
   var dur=Number(fs[f].duration);
   try{if(g.getFrameDuration)dur=Number(g.getFrameDuration(f));}catch(ex){}
   if(!Number.isInteger(dur)||dur<1||dur>65535)throw Error('ECM: duración inválida frame '+(f+1));
   out.push({screen:screen,colors:colors,pal:pal,border:border,dur:dur});
  }
- return {frames:out,charset:glyphs};
+ return {frames:out,charset:glyphs,frameViewports:fs.map(function(f){
+   var win=f.ricoWindowDimensionV1||{},x=Number(win.x),y=Number(win.y),
+       width=Number(win.width),height=Number(win.height);
+   if(Number.isInteger(width)&&width>40)x+=Math.floor((width-40)/2);
+   if(Number.isInteger(height)&&height>25)y+=Math.floor((height-25)/2);
+   return {x:x,y:y};
+ })};
 }
 function build412(p){
  var fs=p.frames,N=fs.length,a=[],bytes=0,writes=0;
@@ -500,6 +538,7 @@ function export412(self,args){
  for(i=r.start;i<r.end;i++)prg[2+i-r.start]=m[i]&255;
  self.prg=prg;window.RICO_TEST350_LAST_REPORT={status:'TEST412 ECM PENDIENTE VICE',
     frames:p.frames.length,palettes:p.frames.map(function(f){return f.pal;}),
+    frameViewports:p.frameViewports,pixelExact:true,
     patchBytes:b.patchBytes,writes:b.writes,size:prg.length};
  if(args&&args.download===false)return prg;
  if(typeof window.download!=='function')throw Error('ECM: función de descarga no disponible.');
