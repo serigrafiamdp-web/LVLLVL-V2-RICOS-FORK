@@ -36,3 +36,24 @@ Probado **sobre los 612.273 caracteres del JSON original** mediante el ensamblad
 - **No hay prueba VICE en este entorno**; el rendimiento y geometría visual en emulador quedan pendientes de confirmación del usuario.
 
 El editor principal y los test previos **TEST406 PASS**, TEST410, TEST411, TEST412 y TEST413 no se modificaron.
+
+
+## TEST414B — Corrección de celda inválida del editor (22/11/2026)
+
+**Incidente real:** el navegador mostraba \`TEST414 ECM 52x28: TEST408: bad glyph F4 15,13\` al exportar, aunque la celda guardada realmente existe en el JSON:
+
+- Frame 4 (índice 3), coordenada absoluta del mapa (21,13) porque la Window empieza en X=6.
+- \`t=8\`, \`fc=0\`, \`bc=12\`: no es un glifo incorrecto ni un problema de geometría ECM.
+- El problema es que \`layer.getCell()\` puede devolver \`false\` aunque los datos en \`layer.frames[3].data[13][21]\` sean válidos después de dimensionar la escena.
+
+**Arreglo:** el módulo TEST414 usa ahora \`sourceLayer()\`, una lectura directa no destructiva de los datos auténticos de las 9 frames. Tanto el colector TEST378 como el repaquetador ECM TEST408 leen de la misma fuente. Si una celda realmente no existe, devuelve un error concreto y **jamás inventa un carácter vacío**. Se aumentó la versión del script en la página para invalidar el caché.
+
+**Regresión reproducida con el JSON real:**
+
+1. TEST414 anterior + \`getCell()\` forzado a devolver \`false\` exactamente en frame 4 / (21,13): **FAIL reproducido**, mensaje exacto \`TEST408: bad glyph F4 15,13\`.
+2. TEST414B nuevo, mismo fallo del getter y mismo JSON: **PASS ensamblado**, PRG ECM UP 38.916 bytes sin alertas.
+3. Comparación **byte a byte**: PRG original con todas las celdas accesibles = PRG de TEST414B, incluso cuando falla el getter de (21,13).
+4. TEST414B DOWN con el getter defectuoso: **PASS ensamblado** 38.916 bytes.
+5. Cuatro fondos ECM **6/12/14/15** y geometría 52×28/48×28 preservados. Ninguna modificación al JSON, frames o editor principal.
+
+**VICE pendiente**: la corrección elimina el fallo de exportación; todavía falta comprobar la ejecución visual en el emulador.
