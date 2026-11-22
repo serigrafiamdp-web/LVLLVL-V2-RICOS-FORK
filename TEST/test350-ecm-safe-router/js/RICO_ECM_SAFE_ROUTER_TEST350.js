@@ -542,7 +542,9 @@ function build412(p){
   'set_duration',' ldx fi',' lda dura_lo,x',' sta tlo',
   ' lda dura_hi,x',' sta thi',' rts',
   'change_frame',' ldx fi',' lda ptrlo,x',' sta jump_lo',
-  ' lda ptrhi,x',' sta jump_hi',' jmp (jump_lo)');
+  ' lda ptrhi,x',' sta jump_hi',
+  // Emit real 6502 indirect JMP ($0008); assembler encoded the label as JMP $0000.
+  ' !byte $6c,$08,$00');
  for(var c=0;c<4;c++)table('bg'+c,fs.map(function(f){return f.pal[c];}));
  table('borders',fs.map(function(f){return f.border;}));
  table('dura_lo',fs.map(function(f){return f.dur&255;}));
@@ -597,6 +599,17 @@ function export412(self,args){
  if(!r||!r.success)throw Error('ECM ASM: '+(r&&r.errors||[]).map(function(e){return e.message||String(e);}).join(' | '));
  if(r.start!==0x0801||r.end>=0xc000)throw Error('ECM: memoria PRG fuera de rango.');
  var m=asm.getMemory();
+ // Refuse binaries with the previous broken dispatcher or corrupt delta targets.
+ var indirectFound=false;
+ for(var probe=0x2000;probe+2<0x3800;probe++){
+   if((m[probe]&255)===0x6c&&(m[probe+1]&255)===0x08&&(m[probe+2]&255)===0x00)indirectFound=true;
+ }
+ if(!indirectFound)throw Error('ECM: falta JMP indirecto 6502 ($0008).');
+ for(var k=0;k<b.deltaAddresses.length;k++){
+   var target=b.deltaAddresses[k],op=m[target]&255;
+   if(target<0x4800||target>=r.end||(op!==0xa9&&op!==0x60))
+     throw Error('ECM: delta inválido '+(k+1)+' en $'+target.toString(16));
+ }
  for(var i=0;i<512;i++)if((m[0x3800+i]&255)!==p.charset[i])throw Error('ECM: charset incorrecto en byte '+i);
  for(i=0;i<1000;i++)if((m[0x4000+i]&255)!==p.frames[0].screen[i]||
                          (m[0x4400+i]&255)!==p.frames[0].colors[i])throw Error('ECM: datos iniciales corruptos en byte '+i);
