@@ -6,7 +6,7 @@
 
 - [**Matriz viva: modos de exportación desbloqueados**](MODOS_EXPORTACION_DESBLOQUEADOS.md): restricciones históricas, evidencia PASS y combinaciones pendientes.
 - [**TEST402 — ECM 11 frames + horizontal, cuatro fondos**](../TEST/test402-ecm-no-false-sid/README.md): **PASS informado por el usuario para NINE OK**, checkpoint de código `7fc4faa`, alcance y posible colisión de router descritos.
-- [**TEST403 — Export PRG, Ping Pong de frames**](../TEST/test403-export-prg-frames-pingpong/README.md): conectado a schedulers horizontales y Group multiframe; pruebas JS/ASM, **VICE pendiente**.
+- [**TEST403 — Export PRG, Ping Pong de frames**](../TEST/test403-export-prg-frames-pingpong/README.md): **PASS comunicado por el usuario** tras conectar los schedulers horizontales y Group multiframe; falta validar cada combinación por separado. [Checkpoint](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/release/test403-export-prg-frames-pingpong-pass-2026-11-21).
 
 - [**Inventario actualizado de funciones RICO (17/11)**](FEATURES_RICO_2026-11-17.md): qué existe en la interfaz, qué tiene PASS y qué sigue experimental.
 - [**Progreso del 16/11 — TEST364–372**](PROGRESO_2026-11-16.md): estados de PASS, fuentes y exportaciones pendientes.
