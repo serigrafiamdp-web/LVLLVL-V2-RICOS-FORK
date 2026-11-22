@@ -12,7 +12,7 @@
 (function(){
 'use strict';
 if(window.RICO_TEST414_ECM_52X28)return;
-var state={version:414,status:'READY',attempts:0,success:0,delegated:0,last:null,error:null};
+var state={version:'414B',status:'READY',attempts:0,success:0,delegated:0,last:null,error:null};
 var R=window.RICO_TEST408_ECM_ROUTE,D=window.RICO_TEST363_DIAGONAL_MULTIFRAME;
 function rect(a,x,y,w,h){
  return !!a&&Number(a.x)===x&&Number(a.y)===y&&
@@ -53,9 +53,32 @@ function effects(p,args){
  if(SID&&SID.sidActive&&SID.sidActive(args||{}))
   throw Error('TEST414: SID + large ECM map not yet verified.');
 }
-function virtual(self,c){
+/* Obtain cells from the actual per-frame grid, not a stale editor
+ * viewport. After a 52x28 resize LVLLVL's getCell may return false even when
+ * frames[f].data[y][x] contains the saved character. Never fill with
+ * invented blanks: preserve the original glyph or give an exact error. */
+function sourceLayer(p){
+ var original=p.layer,layer=Object.create(original);
+ layer.getCell=function(pos){
+  var f=Number(pos&&pos.frame),x=Number(pos&&pos.x),y=Number(pos&&pos.y);
+  if(!Number.isInteger(f)||!Number.isInteger(x)||!Number.isInteger(y)||
+    f<0||f>=p.fs.length||x<0||x>=p.width||y<0||y>=p.height)
+   throw Error('TEST414: invalid source cell F'+(f+1)+' '+x+','+y);
+  var frame=original.frames&&original.frames[f],
+      rows=frame&&frame.data,cell=rows&&rows[y]&&rows[y][x];
+  if(cell&&typeof cell.t!=='undefined'&&Number.isInteger(Number(cell.t))&&
+     Number(cell.t)>=0&&Number(cell.t)<=255)return cell;
+  cell=original.getCell.call(original,pos);
+  if(cell&&typeof cell.t!=='undefined'&&Number.isInteger(Number(cell.t))&&
+     Number(cell.t)>=0&&Number(cell.t)<=255)return cell;
+  throw Error('TEST414: source cell F'+(f+1)+' '+x+','+y+
+    ' is absent from the live grid; JSON was not modified.');
+ };
+ return layer;
+}
+function virtual(self,c,exactLayer){
  var p=c.p,ed=Object.create(p.e),graphic=Object.create(p.g),
-  layer=Object.create(p.layer),layers=Object.create(p.e.layers);
+  layer=Object.create(exactLayer||p.layer),layers=Object.create(p.e.layers);
  graphic.frames=p.fs.map(function(f,i){
   var out=Object.assign({},f);
   if(i===c.last){
@@ -106,7 +129,7 @@ function assemble(self,source){
  return prg;
 }
 function build(self,c){
- var p=c.p,v=virtual(self,c),plan=D.collect(v);
+ var p=c.p,exact=sourceLayer(p),v=virtual(self,c,exact),plan=D.collect(v);
  if(!plan||!plan.frames||plan.frames.length!==p.fs.length||
   plan.bytesPerBank>0x3000)
   throw Error('TEST414: 9-frame 48x28 map exceeds verified memory budget.');
@@ -121,7 +144,7 @@ function build(self,c){
    throw Error('TEST414: inconsistent frame '+(i+1)+' data.');
   return{data:data,rect:area};
  });
- var repack=R.commonRepack(p,items),code=D.build(plan);
+ var repack=R.commonRepack(Object.assign({},p,{layer:exact}),items),code=D.build(plan);
  code=R.patchDiagonal(code,repack.palette);
  code=verticalOnly(code);
  var prg=assemble(self,code);
@@ -159,7 +182,7 @@ function install(){
  return true;
 }
 window.RICO_TEST414_ECM_52X28={
- state:state,candidate:candidate,virtual:virtual,verticalOnly:verticalOnly,
+ state:state,candidate:candidate,sourceLayer:sourceLayer,virtual:virtual,verticalOnly:verticalOnly,
  build:build,install:install};
 install();
 })();
