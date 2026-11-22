@@ -21,6 +21,7 @@
 | 398–400 | Intentos de recuperar color ECM para 11 frames horizontales; **sin PASS** |
 | 401 | Auditoría del mapa ECM empaquetado en el PRG; **FAIL por falsa detección de SID** |
 | **402** | **PASS del usuario (NINE OK)**: 11 frames, 10 estáticas + 1 Map Scroll horizontal, **4 fondos ECM 6/12/14/15**, sin SID. [Ficha](test402-ecm-no-false-sid/README.md) · [Matriz de desbloqueos](../docs/MODOS_EXPORTACION_DESBLOQUEADOS.md) |
+| **403** | **Export PRG → Frames Ping Pong** conectado a TEST205/206/402 y TEST355: pruebas JS + ASM generado; **pendiente de PASS en VICE**. [Detalles](test403-export-prg-frames-pingpong/README.md) |
 
 ## Carpetas TEST que intervienen en producción
 
