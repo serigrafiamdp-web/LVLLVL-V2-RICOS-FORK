@@ -29,7 +29,7 @@ function request(args,frameCount){
 function patch205(source,spec){
  var pattern=/duration_next205\n inc frame_index205\n lda frame_index205\n cmp #\$([0-9a-f]{2})\n bne duration_keep_index205\n lda #\$00\n sta frame_index205\nduration_keep_index205/i;
  var result=pattern.exec(source);
- if(!result||source.match(/duration_next205\n/g).length!==1)
+ if(!result||(source.match(/^duration_next205$/gm)||[]).length!==1)
   throw Error('TEST403: TEST205 forward-only frame scheduler was not found.');
  if(parseInt(result[1],16)!==spec.count)
   throw Error('TEST403: TEST205 frame count mismatch.');
