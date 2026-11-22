@@ -344,13 +344,39 @@ function eligible412(self){
  var e=self&&self.editor,g=e&&e.graphic,fs=g&&g.frames,
      l=e&&e.layers&&e.layers.getSelectedLayerObject&&e.layers.getSelectedLayerObject();
  if(!g||!l||!fs||fs.length<2||fs.length>255||g.getGridWidth()<40||
-    g.getGridHeight()<25||!l.getScreenMode||l.getScreenMode()!=='c64ecm')return false;
- // The original short 40x25/<=10-frame raster route remains unchanged.
+    g.getGridHeight()<25||!l.getScreenMode)return false;
+ var mode=String(l.getScreenMode()),ecmMode=mode==='c64ecm',textWithECM=mode==='textmode';
+ if(!ecmMode&&!textWithECM)return false;
+ // Leave the existing short 40x25/<=10-frame exports alone.
  if(g.getGridWidth()===40&&g.getGridHeight()===25&&fs.length<=10)return false;
- return fs.every(function(fr){
+ if(!fs.every(function(fr){
   var t=String(fr&&fr.ricoMapScrollV1&&fr.ricoMapScrollV1.type||'').toLowerCase();
   return !t||t==='off'||t==='none';
- });
+ }))return false;
+ if(textWithECM){
+  // LVLLVL's Text Mode editor stores background colour per cell.
+  // A native VIC-II standard-text PRG cannot display those colours.
+  // Route long static projects requiring them through the ECM encoder.
+  // Do not intercept normal standard-text projects with global BG only.
+  if(fs.length<11||!l.getCell||!l.getBackgroundColor)return false;
+  var needsECM=false;
+  for(var fi=0;fi<fs.length&&!needsECM;fi++){
+   var win=fs[fi].ricoWindowDimensionV1||{},
+       ox=Number(win.x),oy=Number(win.y),ww=Number(win.width),hh=Number(win.height),
+       W=g.getGridWidth(),H=g.getGridHeight(),globalBG=Number(l.getBackgroundColor(fi));
+   if(Number.isInteger(ww)&&ww>40)ox+=Math.floor((ww-40)/2);
+   if(Number.isInteger(hh)&&hh>25)oy+=Math.floor((hh-25)/2);
+   if(!Number.isInteger(ox)||ox<0||ox+40>W)ox=0;
+   if(!Number.isInteger(oy)||oy<0||oy+25>H)oy=0;
+   for(var y=0;y<25&&!needsECM;y++)for(var x=0;x<40;x++){
+    var cell=l.getCell({frame:fi,x:ox+x,y:oy+y});
+    if(cell&&cell.bc!==null&&cell.bc!==undefined&&Number.isInteger(Number(cell.bc))&&
+       Number(cell.bc)>=0&&Number(cell.bc)!==globalBG){needsECM=true;break;}
+   }
+  }
+  return needsECM;
+ }
+ return true;
 }
 function collect412(self){
  var e=self.editor,g=e.graphic,fs=g.frames,l=e.layers.getSelectedLayerObject(),
@@ -501,7 +527,8 @@ function collect412(self){
   var pal=last?last.slice():[bg];pal[0]=bg;
   Array.from(need).sort(function(a,b){return a-b;}).forEach(function(c){
    if(pal.indexOf(c)>=0)return;
-   for(var k=1;k<4;k++)if(k>=pal.length||!need.has(pal[k])){pal[k]=c;return;}
+   for(var k=1;k<4;k++)if(k>=pal.length||!need.has(pal[k])||
+      pal.indexOf(pal[k])<k){pal[k]=c;return;}
    throw Error('ECM: error de asignación de fondos.');
   });
   while(pal.length<4)pal.push(bg);last=pal;
@@ -662,7 +689,7 @@ function export412(self,args){
  var prg=new Uint8Array(2+r.end-r.start);
  prg[0]=r.start&255;prg[1]=r.start>>8;
  for(i=r.start;i<r.end;i++)prg[2+i-r.start]=m[i]&255;
- self.prg=prg;window.RICO_TEST350_LAST_REPORT={status:'TEST412 ECM PENDIENTE VICE',
+ self.prg=prg;window.RICO_TEST350_LAST_REPORT={status:'TEST418 TEXTMODE/ECM PIXEL AUDITED — VICE PENDING',
     frames:p.frames.length,palettes:p.frames.map(function(f){return f.pal;}),
     frameViewports:p.frameViewports,pixelExact:true,ecmGlyphRemap:p.remap,
     patchBytes:b.patchBytes,writes:b.writes,size:prg.length};
