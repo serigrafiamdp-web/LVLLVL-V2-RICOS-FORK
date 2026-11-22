@@ -10,7 +10,9 @@ if(typeof ToPRGAdv==='undefined'||!window.RICO_TEST196_DIAGONAL)return;
 var M=window.RICO_TEST196_DIAGONAL, prior=ToPRGAdv.prototype.createPRG;
 var dirs={
  'diag-up-left':{x:0,y:0},'diag-up-right':{x:1,y:0},
- 'diag-down-left':{x:0,y:1},'diag-down-right':{x:1,y:1}
+ 'diag-down-left':{x:0,y:1},'diag-down-right':{x:1,y:1},
+ // Direction 2 means "hold X"; the vertical runtime moves only Y.
+ 'up':{x:2,y:0},'down':{x:2,y:1}
 };
 function byte(n){return '$'+('0'+(n&255).toString(16)).slice(-2);}
 function word(n){return '$'+('0000'+(n&65535).toString(16)).slice(-4);}
@@ -40,6 +42,19 @@ function getGroups(self){
 function collectFrame(self,i){
  var ed=self.editor,graphic=ed.graphic,actual=graphic.frames[i],layer=ed.layers.getSelectedLayerObject();
  var still=isStill(actual),effective=actual;
+ var vertical=!!(actual&&actual.ricoMapScrollV1&&/^(up|down)$/.test(actual.ricoMapScrollV1.type||''));
+ if(vertical){
+   var originalWindow=actual.ricoWindowDimensionV1||{};
+   if(originalWindow.width!==40||originalWindow.height<25)
+     throw Error('Map Scroll Up/Down requiere Window de 40 columnas y al menos 25 filas.');
+   // The native C64 shows 25 rows; the real Scroll Area remains 28+ rows.
+   effective=Object.assign({},actual,{
+     ricoMapScrollV1:Object.assign({},actual.ricoMapScrollV1,{
+       type:actual.ricoMapScrollV1.type==='up'?'diag-up-left':'diag-down-left'
+     }),
+     ricoWindowDimensionV1:Object.assign({},originalWindow,{height:25})
+   });
+ }
  if(still){
   var w=actual.ricoWindowDimensionV1||{x:0,y:0,width:40,height:25};
   if(w.width!==40||w.height!==25)throw Error('TEST342: frame '+(i+1)+' sin scroll necesita Window 40x25.');
@@ -95,6 +110,7 @@ function collectFrame(self,i){
  d.fastRows=false;d.rowStride=d.areaWidth;d.uniformColor=false;
  // d.group is deliberately retained for the independent charset scheduler.
  d.still=still;
+ if(vertical)d.direction=actual.ricoMapScrollV1.type;
  d.pixels=still?0:d.pixels;
  var duration=Number(graphic.getFrameDuration?graphic.getFrameDuration(i):actual.duration);
  if(!Number.isInteger(duration)||duration<1||duration>65535)throw Error('TEST342: duracion fuera de 1..65535 ticks en frame '+(i+1)+'.');
@@ -148,7 +164,7 @@ function collect(self){
  frames.forEach(function(f,i){
   if(f.map.length!==f.colors.length||f.map.length!==f.rowStride*f.areaHeight)
    throw Error('TEST342: frame '+(i+1)+' no coincide con sus dimensiones de mapa y colores.');
-  if(offset+f.map.length>0x3000)
+  if(offset+f.map.length>0x3000&&mode!=='c64ecm')
    throw Error('TEST342: '+fs.length+' frames requieren '+(offset+f.map.length)+' bytes de mapa/color por banco; capacidad disponible 12288. No se descartan frames.');
   entry.push({map:0x4000+offset,colors:0x7000+offset,length:f.map.length});
   offset+=f.map.length;
@@ -215,7 +231,38 @@ function encodeDiagonalECM(self,plan){
  }
  for(var q=1;q<4;q++){b1.set(b1.subarray(0,512),q*512);b2.set(b2.subarray(0,512),q*512);}
  for(f=0;f<plan.frames.length;f++){plan.frames[f].bank1=b1;plan.frames[f].bank2=b2;}
- plan.ecmPalettes=palettes;return plan;
+ plan.ecmPalettes=palettes;
+ return deduplicateECMFrameResources(plan);
+}
+
+
+function deduplicateECMFrameResources(plan){
+  var fs=plan.frames,n=fs.length,mapOwners=[],colOwners=[],maps=[],colors=[],
+      totalMap=0,totalCol=0,entry=[];
+  function equals(a,b){
+    if(a.length!==b.length)return false;
+    for(var i=0;i<a.length;i++)if(a[i]!==b[i])return false;
+    return true;
+  }
+  for(var f=0;f<n;f++){
+    var fr=fs[f],found=-1,owner;
+    for(var j=0;j<maps.length;j++)if(equals(maps[j].bytes,fr.map)){found=j;break;}
+    if(found<0){owner=f;maps.push({bytes:fr.map,owner:owner,offset:totalMap});mapOwners[f]=f;totalMap+=fr.map.length;}
+    else{owner=maps[found].owner;mapOwners[f]=owner;}
+    var mapRec=found<0?maps[maps.length-1]:maps[found];
+    found=-1;
+    for(j=0;j<colors.length;j++)if(equals(colors[j].bytes,fr.colors)){found=j;break;}
+    if(found<0){colors.push({bytes:fr.colors,owner:f,offset:totalCol});colOwners[f]=f;totalCol+=fr.colors.length;}
+    else colOwners[f]=colors[found].owner;
+    var colorRec=found<0?colors[colors.length-1]:colors[found];
+    entry.push({map:0x4000+mapRec.offset,colors:0x7000+colorRec.offset,length:fr.map.length});
+  }
+  if(totalMap>0x3000||totalCol>0x3000)
+    throw Error('ECM: RAM de mapas '+totalMap+'/12288, colores '+totalCol+'/12288 bytes. Se requieren más bloques libres.');
+  plan.entry=entry;plan.mapOwners=mapOwners;plan.colorOwners=colOwners;
+  plan.bytesPerBank=Math.max(totalMap,totalCol);
+  plan.mapBytes=totalMap;plan.colorBytes=totalCol;
+  return plan;
 }
 
 function metadata(plan){
@@ -337,6 +384,10 @@ function planStep(){
  ' lda #$00',' sta boundary',
  ' lda camera_x',' sta pending_x',
  ' lda camera_y',' sta pending_y',
+ // Hold X for vertical-only scroll, including the fine-X phase.
+ ' lda f342_dirx',' cmp #$02',' bne frame342_xactive',
+ ' lda fine_x',' sta next_fx',' jmp frame342_yentry',
+ 'frame342_xactive',
  ' lda f342_dirx',' beq frame342_xleft',
  ' lda fine_x',' clc',' adc f342_pixels',' sta f342_tmpfine',
  ' cmp #$08',' bcc frame342_xdone',
@@ -351,6 +402,7 @@ function planStep(){
  ' inc pending_x',' ldx pending_x',' cpx f342_width',' bcc frame342_xdone',
  ' ldx #$00',' stx pending_x',
  'frame342_xdone',' lda f342_tmpfine',' sta next_fx',
+ 'frame342_yentry',
  ' lda f342_diry',' beq frame342_yup',
  ' lda fine_y',' clc',' adc f342_pixels',' sta f342_tmpfine',
  ' cmp #$08',' bcc frame342_ydone',
@@ -456,8 +508,12 @@ function build(plan){
   table('color_rows_lo',zeros),table('color_rows_hi',zeros)
  ].join('\n')+'\n';
  src=segment(src,'world_rows_lo\n','prepare_sparse_colors203\n',extra,'tablas de filas variables (preserva rutinas de color TEST203)');
- var extraMap=fs.slice(1).map(function(f,i){return 'world_map_frame342_'+(i+1)+'\n'+bytes(f.map);}).join('\n');
- var extraColors=fs.slice(1).map(function(f,i){return 'world_colors_frame342_'+(i+1)+'\n'+bytes(f.colors);}).join('\n');
+ var extraMap=fs.slice(1).map(function(f,i){
+   return plan.mapOwners&&plan.mapOwners[i+1]!==i+1?'':'world_map_frame342_'+(i+1)+'\n'+bytes(f.map);
+ }).filter(Boolean).join('\n');
+ var extraColors=fs.slice(1).map(function(f,i){
+   return plan.colorOwners&&plan.colorOwners[i+1]!==i+1?'':'world_colors_frame342_'+(i+1)+'\n'+bytes(f.colors);
+ }).filter(Boolean).join('\n');
  src=once(src,'*=$7000\nworld_color_data',extraMap+'\n*=$7000\nworld_color_data','empaquetado mapas');
  // The native group kernel has comments between the origin and its labels.
  src=once(src,'*=$a000\n',extraColors+'\n*=$a000\n','frame color tables with groups');
