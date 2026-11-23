@@ -1,6 +1,6 @@
 # LVLLVL RICO — Matriz viva de modos de exportación desbloqueados
 
-**Actualización:** 21/11/2026 (Argentina). **Fuente de verdad del ejecutable:** `gh-pages/index.html`. Esta matriz registra casos recuperados durante las pruebas de **restricciones artificiales, rutas de exportación incorrectas y combinaciones que antes fallaban**, sin inferir que todas las variantes de cada modo están resueltas.
+**Actualización:** 22/11/2026 (Argentina). **Fuente de verdad del ejecutable:** `gh-pages/index.html`. Esta matriz registra casos recuperados durante las pruebas de **restricciones artificiales, rutas de exportación incorrectas y combinaciones que antes fallaban**, sin inferir que todas las variantes de cada modo están resueltas.
 
 ## Estados que utilizamos
 
@@ -32,6 +32,7 @@
 | **412** | TEST411 compila y reproduce Up/Down/diagonales, pero el usuario informa que el scroll continúa medio trabado | **24 exportaciones de pruebas ASM + auditoría ECM PASS; algoritmo de color sparse comprobado con 4.800.000 celdas. Fluidez y dibujo en VICE pendientes** | Para Up/Down elimina la copia indirecta de 1.000 caracteres por paso con código absoluto especializado 6502. Para diagonal sparse (<13 colores distintos del predominante) dibuja solo caracteres y actualiza viejas/nuevas posiciones especiales. Fallback seguro al TEST411. [Ficha](../TEST/test412-ecm-fast-coarse-vertical/README.md) |
 | **413** | TEST412 dibuja correctamente y mejora el scroll, pero el video de VICE a 8 Pixels/Step muestra cuadros de espera; el motor anterior solicita el siguiente buffer otro IRQ después de presentarlo. El diseño real tiene 16 celdas de primer plano distinto (TEST412D admite hasta 12). | **24 exportaciones PRG ASM/auditoría ECM PASS, 12 casos 8 px con nuevo pipeline; 12 casos 4 px protegidos; patrón real 16 celdas equivalentes para 4,8 M posiciones de Color RAM. VICE pendiente** | Después de commit, programa en el mismo IRQ la preparación del siguiente bloque. No modifica los ticks ni el método de doble buffer. Extiende compositor diagonal sparse de 12 a 16 celdas, conservando el render completo en transiciones. [Informe](../TEST/test413-ecm-8px-pipeline/README.md) |
 | **414** | El usuario necesita usar Screen 52×28, Window 40×28 y Scroll Area 48×28 para hacer coincidir su dibujo, pero TEST408 bloqueaba por exigir 25 filas | **PRG real de 38.916 bytes ensamblado con las 9 frames del JSON adjunto y los 4 fondos ECM 6,12,14,15. VICE pendiente.** | Ruta virtual 40×25 para VIC-II + mapa completo 48×28 y cámara vertical X fija, sin modificar el JSON original. Se preserva el aviso anterior para casos no cubiertos. [Ficha](../TEST/test414-ecm-map-52x28/README.md) |
+| **418 (ruta estática TEST350)** | Animación **Text Mode de 24 frames fijas** con fondos por celda; PRG previo perdía fondos azules y barras grises de un sombrero | **PASS visual comunicado por el usuario (Rico y Brujo)**; 61 glifos físicos, 1.536.000 píxeles auditados sin diferencias, 24 transiciones pantalla/color reconstruidas | Enrutamiento automático a ECM cuando corresponde, reparación de slots de fondo duplicados, remapeo de glifos y variantes espejadas. **No** certifica scroll, SID, BANK2, Group o Character Animate. [Bugfixes y límites](TEST418_TEXTMODE_ECM_BUGFIXES_2026-11-22.md) |
 
 ## TEST403: Ping Pong del orden de frames del PRG
 
@@ -44,6 +45,12 @@ La UI original crea `args.entries` para el ciclo de ida y vuelta, pero los motor
 El problema no era un límite de la Commodore 64 a «10 frames + scroll» ni la necesidad de convertir destructivamente la imagen del editor: la ruta multiframe elegida preservaba el movimiento y la geometría, pero perdía los fondos por celda. TEST402 usa la ruta compacta **TEST206**, codifica `(slot_de_fondo << 6) | glifo`, activa **ECM** con `$D011=$5B` y carga los cuatro colores mediante `$D021–$D024`. Comprueba también los mapas empaquetados en el PRG final. Un valor residual en las opciones de música ya **no simula la presencia de un SID**.
 
 Este PASS suma **una nueva combinación comprobada** a la matriz, pero no desbloquea automáticamente Group Animate, bancos múltiples, SID ni cualquier ECM multiframe.
+
+## TEST418: Text Mode con fondos por celda exportado como ECM
+
+El proyecto **Rico y Brujo** se previsualizaba correctamente en LVLLVL Text Mode, pero la ruta de exportación anterior no preservaba los fondos de cada celda en PRG. El motor estático de TEST350 exigía `c64ecm` y no reconocía que el JSON `textmode` necesitaba **codificación ECM** para representar esos colores. TEST418 reconoce esa situación (11+ frames, sin Map Scroll, fondos por celda no globales) y exporta en ECM **sin modificar el JSON**. También corrige la reutilización de slots duplicados de los registros $D021–$D024.
+
+En la prueba del usuario se conservaron las **24 frames**, las barras grises, los fondos azules, los caracteres espejados y **61 glifos físicos** (límite: 64). El usuario confirmó **PASS, sin los errores visuales**. Es un PASS para esa combinación, no para otras rutas. [Informe de bugs, validaciones y límites](TEST418_TEXTMODE_ECM_BUGFIXES_2026-11-22.md).
 
 ## Riesgo de regresión abierto y regla de pruebas
 
@@ -60,6 +67,7 @@ Antes de editar el adaptador que pasó VICE:
 
 ## Documentación relacionada
 
+- [Ficha TEST418 — Text Mode → ECM, PASS Rico y Brujo](TEST418_TEXTMODE_ECM_BUGFIXES_2026-11-22.md)
 - [Ficha TEST402 — PASS NINE OK y riesgo conocido](../TEST/test402-ecm-no-false-sid/README.md)
 - [Historial de pruebas](../TEST/README.md)
 - [Auditoría de restricciones TEST330](AUDITORIA_MODOS_Y_EXPORT_TEST330_2026-11-05.md) (registro histórico)
