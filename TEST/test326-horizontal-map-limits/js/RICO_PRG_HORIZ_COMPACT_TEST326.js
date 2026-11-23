@@ -658,7 +658,13 @@ function encodeCollected(profile,plan,frames){
  var changed=0,total=0,slotCounts=[0,0,0,0],perFrameSlots=[];
  for(var n=0;n<frames.length;n++){
    var d=frames[n],width=d.areaWidth,ww=fs[n].ricoWindowDimensionV1||{},
-       world=fs[n].ricoScrollAreaV1||{},x0=n===frames.length-1?world.x:ww.x,
+       world=fs[n].ricoScrollAreaV1||{},
+       // TEST423: the collector reads a still frame from Scroll Area, not
+       // Window. In a 52x25 source with Window X=6/W=40, using X=6 for all
+       // 52 collected columns causes 6+52>52 and rejects valid geometry.
+       // Preserve the data origin from the actual selected source rectangle.
+       x0=(Number.isInteger(world.x)&&Number(world.width)===width
+            ?world.x:ww.x),
        y0=ww.y||0,localCounts=[0,0,0,0],slots=plan.slotsByFrame[n];
    if(width<40||width>52||!Array.isArray(d.map)||d.map.length!==width*50||
       !Array.isArray(d.colors)||d.colors.length!==width*50||
