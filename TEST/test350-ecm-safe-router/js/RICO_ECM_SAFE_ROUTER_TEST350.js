@@ -738,14 +738,14 @@ function export412(self,args){
  var prg=new Uint8Array(2+r.end-r.start);
  prg[0]=r.start&255;prg[1]=r.start>>8;
  for(i=r.start;i<r.end;i++)prg[2+i-r.start]=m[i]&255;
- self.prg=prg;window.RICO_TEST350_LAST_REPORT={status:'TEST418 TEXTMODE/ECM PIXEL AUDITED — VICE PENDING',
+ self.prg=prg;window.RICO_TEST350_LAST_REPORT={status:'TEST419 AUTO-INVERT ECM PIXEL AUDITED — VICE PENDING',
     frames:p.frames.length,palettes:p.frames.map(function(f){return f.pal;}),
     frameViewports:p.frameViewports,pixelExact:true,ecmGlyphRemap:p.remap,
     backgroundRepairs:p.backgroundRepairs,
     patchBytes:b.patchBytes,writes:b.writes,size:prg.length};
  if(args&&args.download===false)return prg;
  if(typeof window.download!=='function')throw Error('ECM: función de descarga no disponible.');
- window.download(prg,String(args&&args.filename||'RICO_BRUJO').replace(/\.prg$/i,'')+'_ECM418.prg','application/prg');
+ window.download(prg,String(args&&args.filename||'RICO_BRUJO').replace(/\.prg$/i,'')+'_ECM419.prg','application/prg');
  return prg;
 }
 
