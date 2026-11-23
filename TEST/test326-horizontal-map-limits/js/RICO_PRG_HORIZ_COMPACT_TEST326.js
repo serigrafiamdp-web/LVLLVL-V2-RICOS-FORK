@@ -52,6 +52,143 @@ function allocate(frames){
  }
  return{refs:refs,entries:all,free:pools.reduce(function(s,x){return s+x.end-x.ptr;},0)};
 }
+
+// TEST420: lossless shared-frame/differential pack, activated only if TEST206's
+// original bit-exact compact store exceeds the three existing safe RAM pools.
+// Map bytes and packed 4-bit colors have independent medoid base frames.
+// Every changed byte is addressed directly in the existing doubled work buffers;
+// decoder never rewrites editor cells, charset, ECM palette, timing or scroll.
+function equal420(a,b){
+ if(!a||!b||a.length!==b.length)return false;
+ for(var i=0;i<a.length;i++)if(a[i]!==b[i])return false;
+ return true;
+}
+function different420(a,b){
+ if(a.length!==b.length)return Infinity;
+ var n=0;for(var i=0;i<a.length;i++)if(a[i]!==b[i])n++;
+ return n;
+}
+function patches420(base,data,width,kind){
+ var color=kind==='color',stride=color?Math.ceil(width/2):width,bytes=[];
+ for(var i=0;i<data.length;i++){
+  if(base[i]===data[i])continue;
+  var row=Math.floor(i/stride),x=(i%stride)*(color?2:1);
+  var dst=(color?0x5400:0x4000)+row*(width*2)+x,hi=(dst>>8)&255;
+  // Bit 7 marks the odd final color nibble: don't touch the next row/copy.
+  if(color&&(width&1)&&x===width-1)hi|=0x80;
+  bytes.push(dst&255,hi,data[i]&255);
+ }
+ bytes.push(0,0); // high byte zero is a safe end marker for $4000/$5400 data.
+ return bytes;
+}
+function audit420(packed){
+ if(!packed||packed.scheme!=='sparse420')return true;
+ for(var i=0;i<packed.refs.length;i++){
+  var r=packed.refs[i],width=r.width420;
+  for(var ki=0;ki<2;ki++){
+   var kind=ki?'color':'map',buffer=r[kind].bytes.slice(),patch=r[kind+'Patch'];
+   if(patch){
+    var seq=patch.bytes,baseAddr=ki?0x5400:0x4000;
+    for(var j=0;j<seq.length;){
+     var lo=seq[j++],hi=seq[j++];if(hi===0)break;
+     if(j>=seq.length)throw Error('TEST420: patch '+kind+' truncado');
+     var value=seq[j++],dst=(hi&127)*256+lo-baseAddr;
+     var row=Math.floor(dst/(width*2)),col=dst%(width*2);
+     var stride=ki?Math.ceil(width/2):width;
+     if(row<0||row>=25||col>=width||(ki&&(col&1)))
+       throw Error('TEST420: direccion invalida del delta de frame '+(i+1));
+     buffer[row*stride+(ki?col/2:col)]=value;
+    }
+   }
+   if(!equal420(buffer,r[kind+'Expected420']))
+    throw Error('TEST420: reconstruccion sin perdida fallo en '+kind+' frame '+(i+1));
+  }
+ }
+ return true;
+}
+function allocate420(frames){
+ var comp=frames.map(function(f){var d=compactFrame(f);d.width=f.areaWidth;return d;});
+ var refs=comp.map(function(f){return{width420:f.width,colorStride:f.colorStride,
+  map:null,color:null,mapPatch:null,colorPatch:null,
+  mapExpected420:f.map,colorExpected420:f.color};});
+ var parts=[],groups={};
+ for(var i=0;i<comp.length;i++){
+  var width=comp[i].width;
+  if(!groups[width])groups[width]=[];
+  groups[width].push(i);
+ }
+ function newPart(data,label){
+  var result={label:label,bytes:data.slice(),address:0};
+  parts.push(result);return result;
+ }
+ for(var wstr in groups){
+  if(!Object.prototype.hasOwnProperty.call(groups,wstr))continue;
+  var indices=groups[wstr],width=+wstr;
+  for(var ki=0;ki<2;ki++){
+   var kind=ki?'color':'map',best=-1,bestCost=Infinity;
+   for(var c=0;c<indices.length;c++){
+    var candidate=indices[c],refdata=comp[candidate][kind],cost=refdata.length;
+    for(var t=0;t<indices.length;t++){
+     var other=indices[t];if(other===candidate)continue;
+     var differences=different420(refdata,comp[other][kind]);
+     cost+=differences===0?0:Math.min(refdata.length,differences*3+2);
+    }
+    if(cost<bestCost){bestCost=cost;best=candidate;}
+   }
+   var base=comp[best][kind],basePart=newPart(base,'frame420_'+kind+'_base_'+best);
+   var rawCache=[{bytes:base,part:basePart}];
+   for(var g=0;g<indices.length;g++){
+    var fi=indices[g],data=comp[fi][kind];
+    if(equal420(base,data)){refs[fi][kind]=basePart;continue;}
+    var found=null;
+    for(var z=0;z<rawCache.length;z++)if(equal420(rawCache[z].bytes,data)){
+      found=rawCache[z].part;break;
+    }
+    if(found){refs[fi][kind]=found;continue;}
+    var changes=different420(base,data);
+    if(changes*3+2<data.length){
+      refs[fi][kind]=basePart;
+      refs[fi][kind+'Patch']=newPart(patches420(base,data,width,kind),
+        'frame420_'+kind+'_delta_'+fi);
+    }else{
+      var raw=newPart(data,'frame420_'+kind+'_raw_'+fi);
+      rawCache.push({bytes:data,part:raw});refs[fi][kind]=raw;
+    }
+   }
+  }
+ }
+ // Largest-first to avoid first-fit fragmentation when 40/48/52 column
+ // frames coexist. Allocation stays inside the original TEST206 safe pools.
+ var pools=POOLS.map(function(p){return{start:p.start,end:p.end,ptr:p.start};});
+ var ordered=parts.slice().sort(function(a,b){return b.bytes.length-a.bytes.length;});
+ var required=ordered.reduce(function(sum,p){return sum+p.bytes.length;},0);
+ for(var j=0;j<ordered.length;j++){
+  var payload=ordered[j],pool=null;
+  for(var k=0;k<pools.length;k++)if(pools[k].end-pools[k].ptr>=payload.bytes.length){
+   pool=pools[k];break;
+  }
+  if(!pool)throw Error('TEST420: no entra el empaquetado diferencial ('+required+
+    ' bytes) en bancos de RAM. Se conservaron las 24 frames, sin truncar ninguna.');
+  payload.address=pool.ptr;pool.ptr+=payload.bytes.length;
+ }
+ var result={scheme:'sparse420',refs:refs,entries:parts,
+  required:required,free:pools.reduce(function(sum,p){return sum+p.end-p.ptr;},0)};
+ audit420(result);
+ return result;
+}
+function allocateSafe420(frames){
+ try{return allocate(frames);}
+ catch(error){
+  if(String(error&&error.message||error).indexOf('TEST206 RAM completa')<0)throw error;
+  var sparse=allocate420(frames);
+  window.RICO_TEST420_RAM={frames:frames.length,bytes:sparse.required,
+    free:sparse.free,scheme:sparse.scheme,validated:true};
+  console.log('[RICO TEST420] Validated lossless sparse pack: '+frames.length+
+    ' frames, '+sparse.required+' RAM bytes, '+sparse.free+' spare.');
+  return sparse;
+ }
+}
+
 function synthCollect(self){
  var ed=self.editor,fs=ed&&ed.graphic&&ed.graphic.frames||[];
  if(fs.length<2||fs.length>255)throw new Error('TEST206 requiere entre 2 y 255 frames para indexarlas en el C64.');
@@ -153,6 +290,69 @@ function sourceLoader206(refs){
  table('frame206_colorstride',function(x){return x.colorStride;});
  return out.join('\n');
 }
+
+// TEST420 runtime applies pre-addressed sparse changes only after unpacking
+// the selected base/raw frame. No per-frame reconstruction from prior frames:
+// frame transitions, looping and Ping Pong keep deterministic random access.
+function sourceLoader420(refs){
+ var source=sourceLoader206(refs);
+ var asm=[
+ 'unpack_end206',' jsr apply_delta420',' rts',
+ 'u_patch_src_lo=$78','u_patch_src_hi=$79',
+ 'u_patch_dst_lo=$7a','u_patch_dst_hi=$7b',
+ 'u_patch_flags=$7c','u_patch_value=$7d',
+ 'apply_delta420',
+ ' ldx frame_index205',
+ ' lda frame420_map_patch_lo,x',' sta u_patch_src_lo',
+ ' lda frame420_map_patch_hi,x',' sta u_patch_src_hi',
+ ' beq delta420_color_init',
+ 'delta420_map_loop',
+ ' ldy #$00',' lda (u_patch_src_lo),y',' sta u_patch_dst_lo',
+ ' iny',' lda (u_patch_src_lo),y',
+ ' bne delta420_map_write',' jmp delta420_color_init',
+ 'delta420_map_write',' sta u_patch_dst_hi',
+ ' iny',' lda (u_patch_src_lo),y',
+ ' ldy #$00',' sta (u_patch_dst_lo),y',
+ ' ldy u_width',' sta (u_patch_dst_lo),y',
+ ' jsr delta420_advance',' jmp delta420_map_loop',
+ 'delta420_color_init',
+ ' ldx frame_index205',
+ ' lda frame420_color_patch_lo,x',' sta u_patch_src_lo',
+ ' lda frame420_color_patch_hi,x',' sta u_patch_src_hi',
+ ' beq delta420_done',
+ 'delta420_color_loop',
+ ' ldy #$00',' lda (u_patch_src_lo),y',' sta u_patch_dst_lo',
+ ' iny',' lda (u_patch_src_lo),y',
+ ' bne delta420_color_write',' jmp delta420_done',
+ 'delta420_color_write',
+ ' sta u_patch_flags',' and #$7f',' sta u_patch_dst_hi',
+ ' iny',' lda (u_patch_src_lo),y',' sta u_patch_value',
+ ' and #$0f',' ldy #$00',' sta (u_patch_dst_lo),y',
+ ' ldy u_width',' sta (u_patch_dst_lo),y',
+ ' lda u_patch_flags',' bmi delta420_next_color',
+ ' lda u_patch_value',' lsr',' lsr',' lsr',' lsr',
+ ' ldy #$01',' sta (u_patch_dst_lo),y',
+ ' ldy u_width',' iny',' sta (u_patch_dst_lo),y',
+ 'delta420_next_color',
+ ' jsr delta420_advance',' jmp delta420_color_loop',
+ 'delta420_done',' rts',
+ 'delta420_advance',
+ ' clc',' lda u_patch_src_lo',' adc #$03',' sta u_patch_src_lo',
+ ' bcc delta420_advance_done',' inc u_patch_src_hi',
+ 'delta420_advance_done',' rts'
+ ].join('\n');
+ source=swapOne(source,'unpack_end206\n rts',asm);
+ function table(label,part){
+  return label+'_lo\n'+lines(refs.map(function(f){
+   var r=f[part];return r?r.address&255:0;
+  }))+'\n'+label+'_hi\n'+lines(refs.map(function(f){
+   var r=f[part];return r?r.address>>8:0;
+  }));
+ }
+ return source+'\n'+table('frame420_map_patch','mapPatch')
+  +'\n'+table('frame420_color_patch','colorPatch')+'\n';
+}
+
 function build206(data){
  var frames=data.frames,packed=data.packed;
  var fake={frames:frames,entry:frames.map(function(f){return {map:0x4000,colors:0x5400,length:f.map.length};})};
@@ -173,7 +373,7 @@ function build206(data){
   'lda frame_request205\n beq frame206_already_unpacked\n jsr unpack_frame206\nframe206_already_unpacked\n lda back_hi\n sta dst_hi\n jsr render_to_dst');
  // Frame map/color pointers already refer to the shared working $4000/$5400.
  src=swapOne(src,'*=$3000\ncharset_bank1',
-  sourceLoader206(packed.refs)+'\n*=$3000\ncharset_bank1');
+  (packed.scheme==='sparse420'?sourceLoader420(packed.refs):sourceLoader206(packed.refs))+'\n*=$3000\ncharset_bank1');
  // Packed resources live in the free RAM banks, never in the group at $A000/$A800.
  var blobs=packed.entries.slice().sort(function(a,b){return a.address-b.address;});
  // Preserve ascending assembler segments. $6800-$9fff must precede the
@@ -400,7 +600,7 @@ function auditBinary(bytes,palettes){
 // setup instructions. This closes the TEST400 false-positive audit gap.
 function auditPacked(bytes,packed,expected){
  if(!packed||!Array.isArray(packed.refs)||packed.refs.length!==expected.perFrameSlots.length||
-    !Array.isArray(packed.entries)||packed.entries.length!==2*expected.perFrameSlots.length)
+    !Array.isArray(packed.entries)||(packed.scheme!=='sparse420' && packed.entries.length!==2*expected.perFrameSlots.length))
   throw Error('TEST408: expected all packed maps and matching color banks.');
  var origin=bytes[0]|(bytes[1]<<8),counts=[0,0,0,0],checked=0;
  for(var i=0;i<packed.entries.length;i++){
@@ -414,7 +614,7 @@ function auditPacked(bytes,packed,expected){
   }
  }
  for(var f=0;f<packed.refs.length;f++){
-  var raw=packed.refs[f].map.bytes;
+  var raw=packed.scheme==='sparse420'?packed.refs[f].mapExpected420:packed.refs[f].map.bytes;
   var expectedCells=expected.perFrameSlots[f].reduce(function(a,b){return a+b;},0);
   if(raw.length!==expectedCells)
    throw Error('TEST408: frame '+(f+1)+' packed character count mismatch.');
@@ -621,7 +821,7 @@ function patch(source,plan){
 
 function exportECM205206(self,args,profile) {
  var plan=analyze(profile),frames=synthCollect(self);
- var stats=encodeCollected(profile,plan,frames),packed=allocate(frames);
+ var stats=encodeCollected(profile,plan,frames),packed=allocateSafe420(frames);
  var source=patchASM(build206({frames:frames,packed:packed}),plan.palettes);
  var pingpong=false,optimized=false,pp=window.RICO_TEST403_FRAME_PINGPONG;
  if(pp&&pp.request&&pp.patch){
@@ -686,7 +886,7 @@ ToPRGAdv.prototype.createPRG=function(args){
   // Keep exactly the existing TEST205 binary path when its 12KB duplicated
   // buffers fit. This is important for users with previous PASS projects.
   if(doubled<=0x3000)return previous.apply(this,arguments);
-  var packed=allocate(d);
+  var packed=allocateSafe420(d);
   var source=build206({frames:d,packed:packed}),out=assemble206(this,source);
   args=args||{};
   if(args.download===false)return out;
@@ -702,6 +902,6 @@ ToPRGAdv.prototype.createPRG=function(args){
   return false;
  }
 };
-window.RICO_TEST206_COMPACT_FRAMES={collect:synthCollect,pack:allocate,build:build206,compactFrame:compactFrame,pools:POOLS,ecm:{identify:identify,analyze:analyze,encode:encodeCollected,exportPRG:exportECM205206,fastPlan:incrementalPlan406}};
+window.RICO_TEST206_COMPACT_FRAMES={collect:synthCollect,pack:allocate,packAdaptive:allocateSafe420,auditSparse:audit420,build:build206,compactFrame:compactFrame,pools:POOLS,ecm:{identify:identify,analyze:analyze,encode:encodeCollected,exportPRG:exportECM205206,fastPlan:incrementalPlan406}};
 console.log('[RICO TEST206] Compact multi-frame bank: 4-bit colors, single-copy frames; fallback to TEST205 when 12KB permits.');
 })();
