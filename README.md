@@ -1,6 +1,6 @@
 # LVLLVL RICO — Commodore 64 Graphics, Animation & Export Tools
 
-**Last updated: November 21, 2026** · Based on [James's LVLLVL](https://github.com/jaammees/lvllvl), extended and developed by **RICO**.
+**Last updated: November 22, 2026** · Based on [James's LVLLVL](https://github.com/jaammees/lvllvl), extended and developed by **RICO**.
 
 **[Launch LVLLVL RICO](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/)** · **[Explore the live code (gh-pages)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages)** · **[Full feature and module inventory](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/FEATURES_RICO_2026-11-17.md)**
 
@@ -18,6 +18,7 @@
 - **Edit Group Chars:** edit several characters as a single canvas; select, copy and paste multi-character blocks.
 - **Improved C64 Palettes:** Colodore, Pepto and VICE, with all **16 color indices** read correctly and palette selection preserved. A C64-only palette selector keeps the interface focused.
 - **ECM / EBCM:** tools for character selection and reorganization, multiple background colors, and a repaired Extended-mode export path preserving all four backgrounds.
+- **Text Mode → native ECM export (TEST418):** long static animations with per-cell background colors can use the ECM renderer automatically **at export time**, without changing the original document; 64 physical glyphs (including mirrored variants) and up to four visible backgrounds per frame.
 
 ### 2. Character & Group Animation
 
@@ -49,6 +50,7 @@
 - **Export PRG:** specialized paths for text, multicolor, EBCM, horizontal/vertical/diagonal scrolling, banks, frames and some SID-assisted animations.
 - **Fine scrolling and Color RAM optimizations:** incremental updates, direction-specific processing and double buffering in compatible engines.
 - **Restored EBCM export:** Extended mode is honored again in the reproducible LILCHEB case; BANK switching must not overwrite the four EBCM background colors.
+- **TEST418 Text Mode/ECM static multiframe — user PASS (Rico y Brujo):** 24 static frames, 61 physical glyphs including one mirrored variant, and per-character backgrounds preserved. The export router now detects eligible Text Mode documents that need multiple backgrounds; it also fixes duplicate ECM palette-slot allocation. The user's JSON remains unchanged. [Bugfix and verification report](docs/TEST418_TEXTMODE_ECM_BUGFIXES_2026-11-22.md).
 - **New unlocked export combination (TEST402, user PASS):** 52×25 C64 Standard scene with **11 frames** (10 still + 1 horizontal scroll), **four C64 backgrounds (6/12/14/15)** and an effective **40×25** PRG viewport is exported as **ECM without changing the document**. This PASS is for the NINE OK scenario, not universal ECM+frames+Group+SID support. [Detailed mode matrix](docs/MODOS_EXPORTACION_DESBLOQUEADOS.md).
 - The original editor's **Export C64 (NEW)** and **Export C64 Assembly** options remain available.
 - **Interface → 64tass Export (experimental):** generates a ZIP containing ASM captured from the active PRG path, binary assets and a reference PRG for developers to inspect and rebuild. **This is not yet a universally verified exporter**: one rebuilt animation returned to BASIC, and byte-for-byte equivalence plus execution in 64tass/VICE still require validation.
@@ -67,6 +69,7 @@
 | **C64 Palettes** | Correct 16-color handling for Colodore/Pepto/VICE and a dedicated C64 selector; confirmed in the editor. |
 | **Editor stability** | Startup workspace flicker fixed and confirmed by the user. |
 | **EBCM Export** | Restored Extended mode and background colors in LILCHEB; confirmed for that project. |
+| **TEST418 — Text Mode → ECM** | **User PASS for Rico y Brujo:** 24 fixed frames, blue/black/gray background combinations and mirrored glyphs restored in the exported PRG; other routes still need independent VICE checks. |
 | **TEST402 11-frame ECM / horizontal** | **PASS reported for NINE OK**: 6/12/14/15 backgrounds retained with 10 still frames + one horizontal scrolling frame, maintaining centered 40-column export; other combinations not yet proven. |
 | **TEST403 Export PRG → Frames Ping Pong** | **User-reported PASS** after wiring the frame scheduler for horizontal multi-frame PRGs (205/206/402) and compatible Group-only multiframe PRGs (355). Exact project/emulator configuration not supplied; per-route verification is still needed. Standard Loop is unchanged. |
 | **64tass Export** | Available under Interface with its final name; **producing a working rebuilt executable is still in progress**. |
@@ -81,6 +84,7 @@
 | **Group Animate** | Select several tiles, configure a group animation and preview it. | Group motion, timing and effects remain coherent across the selected characters. |
 | **Map Scroll** | Build a map larger than the Window, define the Scroll Area, and change scrolling direction and Pixels/Step. | The map moves within the preview without changing artwork outside the selected region. |
 | **Extended / EBCM** | Configure per-cell background colors, choose **Extended** in Export PRG and run the resulting PRG in VICE. | All four background colors are preserved across frames in compatible paths. |
+| **TEST418 — Static Text Mode with per-cell backgrounds** | Create or import an **11+ frame** Text Mode project, no Map Scroll, at least 40×25, with per-cell backgrounds different from the frame's global color; export PRG and inspect in VICE. | Export automatically uses native ECM (`_ECM418.prg`), retains the original JSON, supports up to **64 distinct physical glyphs** including mirrors and four visible backgrounds per frame. **User PASS for the 24-frame Rico y Brujo case only.** |
 | **TEST402 ECM + horizontal multiframe** | Reproduce the **NINE OK** case: 52×25 Screen, 11 frames (10 still + final Left/Right horizontal scroll), four BG values 6/12/14/15, BANK1, no SID. Export via PRG and open in VICE. | Output `RICO_TEST402_ECM_11FRAMES.prg`, backgrounds remain visible, frames/scroll/centering preserved. **User PASS for this exact scenario.** |
 | **Multicolor Bitmap** | Switch to the experimental bitmap mode, paint and test Decolorize. | Editing and previews remain consistent; test the exported PRG separately. |
 | **SID + Animation** | Choose a supported export path, build the PRG and run it in VICE. | Music and frames run with the intended timing; document the exact combination used. |
@@ -111,6 +115,7 @@ ToPRGAdv.prototype.createPRG(args)  ← export-engine and wrapper chain
 
 **Further documentation:**
 - [Technical feature inventory, modules and limitations](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/FEATURES_RICO_2026-11-17.md).
+- [TEST418 Text Mode → ECM: user PASS, supported cases, fixed bugs and regression checklist](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST418_TEXTMODE_ECM_BUGFIXES_2026-11-22.md).
 - [Map Scroll + Group Animate architecture](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/ARQUITECTURA_ACTUAL_SCROLL_Y_GROUP_2026-11-14.md).
 - [Export status and remaining work](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/PROGRESO_2026-11-16.md).
 - [Technical index and development notes](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/README.md).
