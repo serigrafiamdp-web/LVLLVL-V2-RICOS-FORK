@@ -176,6 +176,123 @@ function allocate420(frames){
  audit420(result);
  return result;
 }
+
+// TEST421: the five 2-tick still frames cannot afford the full ~40k
+// instruction unpack every transition. Keep the immutable TEST420 sources
+// but additionally store direct changes for consecutive equal-width frames.
+// Use a separate bank after the packed data, never over group/charset/I-O.
+function attachQuick421(frames,packed){
+ if(packed.scheme!=='sparse420')return null;
+ var raw=frames.map(compactFrame),refs=frames.map(function(){return null;});
+ var payload=[],enabled=0;
+ for(var i=1;i<frames.length;i++){
+  var current=frames[i],previous=frames[i-1],w=current.areaWidth;
+  if(current.duration>2||current.pixels!==0||previous.pixels!==0||
+     previous.areaWidth!==w||previous.bank!==current.bank)continue;
+  var a=raw[i-1],b=raw[i],record={};
+  for(var ki=0;ki<2;ki++){
+   var kind=ki?'color':'map',different=different420(a[kind],b[kind]);
+   if(!different){record[kind+'Offset']=-1;continue;}
+   var patch=patches420(a[kind],b[kind],w,kind);
+   record[kind+'Offset']=payload.length;
+   Array.prototype.push.apply(payload,patch);
+  }
+  refs[i]=record;enabled++;
+ }
+ if(!enabled)return null;
+ var maxEnd=0;
+ for(var x=0;x<packed.entries.length;x++)
+  maxEnd=Math.max(maxEnd,packed.entries[x].address+packed.entries[x].bytes.length);
+ var start=Math.max(0xb000,maxEnd);
+ if(start+payload.length>0xd000)return null;
+ var part={address:start,bytes:payload,label:'frame421_quick_transition_data'};
+ packed.entries.push(part);
+ var result={refs:refs,frames:frames.length,bytes:payload.length,enabled:enabled};
+ for(var j=0;j<refs.length;j++)if(refs[j]){
+  var r=refs[j];
+  if(r.mapOffset>=0)r.mapAddress=start+r.mapOffset;
+  if(r.colorOffset>=0)r.colorAddress=start+r.colorOffset;
+ }
+ packed.quick421=result;
+ return result;
+}
+function activateQuick421(source,quick){
+ var n=quick.frames;
+ function swap(a,b,name){var i=source.indexOf(a);
+  if(i<0||source.indexOf(a,i+a.length)>=0)
+   throw Error('TEST421: ASM anchor '+name+' not found exactly once.');
+  source=source.slice(0,i)+b+source.slice(i+a.length);
+ }
+ // The old unpack still handles the first frame, different widths, jumping
+ // frames, and map-scroll transitions. Fast path requires precisely the
+ // next frame index and the previously decoded shared work buffers.
+ swap('unpack_frame206\n ldx frame_index205',
+ [
+ 'unpack_frame206',
+ ' lda frame421_active',
+ ' beq unpack_full421',
+ ' ldx frame_index205',
+ ' lda frame421_enabled,x',
+ ' beq unpack_full421',
+ ' lda frame421_previous',
+ ' clc',' adc #$01',' cmp #$'+('0'+(n&255).toString(16)).slice(-2),
+ ' bcc unpack_index_valid421',
+ ' lda #$00',
+ 'unpack_index_valid421',
+ ' cmp frame_index205',
+ ' bne unpack_full421',
+ ' lda #$01',' sta frame421_mode',
+ ' jsr apply_delta420',
+ ' lda #$00',' sta frame421_mode',
+ ' lda frame_index205',' sta frame421_previous',
+ ' rts',
+ 'unpack_full421',
+ ' jsr unpack_original421',
+ ' lda #$01',' sta frame421_active',
+ ' lda frame_index205',' sta frame421_previous',
+ ' rts',
+ 'unpack_original421',
+ ' ldx frame_index205'
+ ].join('\n'),'fast frame gate');
+ swap('apply_delta420\n ldx frame_index205\n lda frame420_map_patch_lo,x',
+ [
+ 'apply_delta420',' ldx frame_index205',
+ ' lda frame421_mode',' beq delta420_map_base421',
+ ' lda frame421_map_patch_lo,x',' sta u_patch_src_lo',
+ ' lda frame421_map_patch_hi,x',' sta u_patch_src_hi',
+ ' jmp delta420_map_ready421',
+ 'delta420_map_base421',' lda frame420_map_patch_lo,x'
+ ].join('\n'),'fast map source');
+ swap('lda frame420_map_patch_hi,x\n sta u_patch_src_hi\n beq delta420_color_init',
+ 'lda frame420_map_patch_hi,x\n sta u_patch_src_hi\n'+
+ 'delta420_map_ready421\n beq delta420_color_init',
+ 'map pointer decision');
+ swap('delta420_color_init\n ldx frame_index205\n lda frame420_color_patch_lo,x',
+ [
+ 'delta420_color_init',' ldx frame_index205',
+ ' lda frame421_mode',' beq delta420_color_base421',
+ ' lda frame421_color_patch_lo,x',' sta u_patch_src_lo',
+ ' lda frame421_color_patch_hi,x',' sta u_patch_src_hi',
+ ' jmp delta420_color_ready421',
+ 'delta420_color_base421',
+ ' lda frame420_color_patch_lo,x'
+ ].join('\n'),'fast color source');
+ swap('lda frame420_color_patch_hi,x\n sta u_patch_src_hi\n beq delta420_done',
+ 'lda frame420_color_patch_hi,x\n sta u_patch_src_hi\n'+
+ 'delta420_color_ready421\n beq delta420_done',
+ 'color pointer decision');
+ function table(name,fn){return name+'\n'+lines(quick.refs.map(fn))+'\n';}
+ function addr(ref,key){return ref&&ref[key]||0;}
+ source+='frame421_active\n!byte $00\nframe421_previous\n!byte $ff\n'+
+  'frame421_mode\n!byte $00\n'+
+  table('frame421_enabled',function(r){return r?1:0;})+
+  table('frame421_map_patch_lo',function(r){return addr(r,'mapAddress')&255;})+
+  table('frame421_map_patch_hi',function(r){return addr(r,'mapAddress')>>8;})+
+  table('frame421_color_patch_lo',function(r){return addr(r,'colorAddress')&255;})+
+  table('frame421_color_patch_hi',function(r){return addr(r,'colorAddress')>>8;});
+ return source;
+}
+
 function allocateSafe420(frames){
  try{return allocate(frames);}
  catch(error){
@@ -294,7 +411,7 @@ function sourceLoader206(refs){
 // TEST420 runtime applies pre-addressed sparse changes only after unpacking
 // the selected base/raw frame. No per-frame reconstruction from prior frames:
 // frame transitions, looping and Ping Pong keep deterministic random access.
-function sourceLoader420(refs){
+function sourceLoader420(refs,quick){
  var source=sourceLoader206(refs);
  var asm=[
  'unpack_end206',' jsr apply_delta420',' rts',
@@ -349,8 +466,9 @@ function sourceLoader420(refs){
    var r=f[part];return r?r.address>>8:0;
   }));
  }
- return source+'\n'+table('frame420_map_patch','mapPatch')
+ var complete=source+'\n'+table('frame420_map_patch','mapPatch')
   +'\n'+table('frame420_color_patch','colorPatch')+'\n';
+ return quick?activateQuick421(complete,quick):complete;
 }
 
 function build206(data){
@@ -373,7 +491,7 @@ function build206(data){
   'lda frame_request205\n beq frame206_already_unpacked\n jsr unpack_frame206\nframe206_already_unpacked\n lda back_hi\n sta dst_hi\n jsr render_to_dst');
  // Frame map/color pointers already refer to the shared working $4000/$5400.
  src=swapOne(src,'*=$3000\ncharset_bank1',
-  (packed.scheme==='sparse420'?sourceLoader420(packed.refs):sourceLoader206(packed.refs))+'\n*=$3000\ncharset_bank1');
+  (packed.scheme==='sparse420'?sourceLoader420(packed.refs,packed.quick421):sourceLoader206(packed.refs))+'\n*=$3000\ncharset_bank1');
  // Packed resources live in the free RAM banks, never in the group at $A000/$A800.
  var blobs=packed.entries.slice().sort(function(a,b){return a.address-b.address;});
  // Preserve ascending assembler segments. $6800-$9fff must precede the
@@ -863,6 +981,7 @@ function patch(source,plan){
 function exportECM205206(self,args,profile) {
  var plan=analyze(profile),frames=synthCollect(self);
  var stats=encodeCollected(profile,plan,frames),packed=allocateSafe420(frames);
+ var quick421=attachQuick421(frames,packed);
  var source=patchASM(build206({frames:frames,packed:packed}),plan.palettes);
  var pingpong=false,optimized=false,pp=window.RICO_TEST403_FRAME_PINGPONG;
  if(pp&&pp.request&&pp.patch){
@@ -928,6 +1047,7 @@ ToPRGAdv.prototype.createPRG=function(args){
   // buffers fit. This is important for users with previous PASS projects.
   if(doubled<=0x3000)return previous.apply(this,arguments);
   var packed=allocateSafe420(d);
+  var quick421=attachQuick421(d,packed);
   var source=build206({frames:d,packed:packed}),out=assemble206(this,source);
   args=args||{};
   if(args.download===false)return out;
@@ -943,6 +1063,6 @@ ToPRGAdv.prototype.createPRG=function(args){
   return false;
  }
 };
-window.RICO_TEST206_COMPACT_FRAMES={collect:synthCollect,pack:allocate,packAdaptive:allocateSafe420,auditSparse:audit420,build:build206,compactFrame:compactFrame,pools:POOLS,ecm:{identify:identify,analyze:analyze,encode:encodeCollected,exportPRG:exportECM205206,fastPlan:incrementalPlan406}};
+window.RICO_TEST206_COMPACT_FRAMES={collect:synthCollect,pack:allocate,packAdaptive:allocateSafe420,packQuick:attachQuick421,auditSparse:audit420,build:build206,compactFrame:compactFrame,pools:POOLS,ecm:{identify:identify,analyze:analyze,encode:encodeCollected,exportPRG:exportECM205206,fastPlan:incrementalPlan406}};
 console.log('[RICO TEST206] Compact multi-frame bank: 4-bit colors, single-copy frames; fallback to TEST205 when 12KB permits.');
 })();
