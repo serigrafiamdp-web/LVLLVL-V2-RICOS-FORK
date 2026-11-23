@@ -1,6 +1,6 @@
 # Pruebas TEST y módulos activos de LVLLVL RICO
 
-**Actualizado: 21/11/2026 (Argentina)** · [Nuevas features RICO](../README.md) · [Editor habitual](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/) · [Progreso](../docs/PROGRESO_2026-11-16.md) · [Inventario de features](../docs/FEATURES_RICO_2026-11-17.md)
+**Actualizado: 22/11/2026 (Argentina)** · [Nuevas features RICO](../README.md) · [Editor habitual](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/) · [Progreso](../docs/PROGRESO_2026-11-16.md) · [Inventario de features](../docs/FEATURES_RICO_2026-11-17.md)
 
 ## PASS, regresiones y experimentos recientes
 
@@ -33,6 +33,7 @@
 | **412** | **Optimización de esperas ECM:** Up/Down con cuatro copias directas 6502 de pantalla 40×25; diagonales de color disperso con bucle de caracteres desenrollado y actualizaciones puntuales de Color RAM. Fallback a TEST411 en color denso. **24 PRG ensamblados/auditados PASS, 4,8 millones de comparaciones de colores PASS; VICE pendiente**. [Editor](test412-ecm-fast-coarse-vertical/index.html) · [Informe](test412-ecm-fast-coarse-vertical/README.md) |
 | **413** | **ECM 8 píxeles / 1 tick:** el IRQ encadena inmediatamente la preparación del siguiente bloque en Up/Down y diagonales; elimina el cuadro de espera entre petición y siguiente pantalla. También admite las **16 celdas especiales reales** que TEST412D excluía. **24 exportaciones ASM/auditoría ECM PASS, 4,8 M celdas de colores comprobadas, VICE pendiente.** [Editor](test413-ecm-8px-pipeline/index.html) · [Informe](test413-ecm-8px-pipeline/README.md) |
 | **414** | **ECM 52×28/48×28 real:** se acepta el JSON adjunto de 9 frames (Window 40×28 en último, Scroll Area 48×28, Up 4px/1tick) usando 40×25 viewport VIC, **28 filas reales circularmente visibles**. PRG de **38.916 bytes** producido con el JSON exacto y 33 glifos ECM; 4 fondos preservados. **ASM PASS, VICE pendiente.** [Editor](test414-ecm-map-52x28/index.html) · [Informe](test414-ecm-map-52x28/README.md) |
+| **418 (motor TEST350)** | **PASS del usuario**: Rico y Brujo en **Text Mode, 24 frames fijas**, se exporta a ECM conservando fondos azules, barras grises y glifos espejados. 61 glifos físicos; 1.536.000 píxeles auditados y 24 transiciones de color/pantalla equivalentes. No confundir con la carpeta histórica TEST414 de scroll; otras combinaciones quedan pendientes. [Informe](../docs/TEST418_TEXTMODE_ECM_BUGFIXES_2026-11-22.md) |
 
 ## Carpetas TEST que intervienen en producción
 
@@ -40,7 +41,7 @@ Los nombres TEST no significan que puedan borrarse. **Siempre consultar `gh-page
 
 - `test242-ondas-pingpong/` y `test243..247-*/`: motores y optimizaciones Group Animate.
 - `test326-horizontal-map-limits/`, `test327-horizontal-animated-map/`, `test328-ecm-preserve-4-backgrounds/`: horizontal y EBCM.
-- `test350-ecm-safe-router/`, `test351-ecm-frames-sid/`, `test352-standard-frames-sid/`: modos y audio.
+- `test350-ecm-safe-router/`, `test351-ecm-frames-sid/`, `test352-standard-frames-sid/`: modos y audio. **TEST418** amplía en TEST350 el enrutamiento estático de Text Mode a ECM sin sobreescribir los otros motores.
 - `test354-calaca-diagonal-frames/`, `test355-export-combinations/`, `test363-diagonal-multiframe-unlocked/`: frames, Group y diagonales (VICE de las rutas nuevas pendiente).
 - `test358-native-right-dock/`, `test359-full-height-right-sidebar/`, `test369-startup-workspace-flicker/`: Dock y layout.
 - `test364-c64-palette-reader/`, `test365-c64-palette-selection/`, `test366-c64-only-palettes/`: paletas C64.
