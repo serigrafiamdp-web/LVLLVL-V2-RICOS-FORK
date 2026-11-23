@@ -37,6 +37,16 @@ El usuario volvió a guardar el proyecto como **Text Mode** y la vista previa de
 
 Las verificaciones de código y datos son distintas de una prueba de ejecución general en VICE. El usuario confirmó visualmente el arreglo para su proyecto, no para cualquier combinación de funciones.
 
+## TEST419 — Fondo ECM recuperable mediante glifo inverso (22/11/2026)
+
+Una revisión posterior con **24 frames de un nuevo JSON del mismo diseño** encontró más de cuatro códigos de fondo en las frames **22 (6 fondos)** y **24 (5 fondos)**. No se trataba de colores ocultos: el límite de registros ECM era real, pero las celdas se podían representar sin pérdida utilizando un glifo inverso del mismo charset.
+
+**Corrección generalizada en el motor TEST350 (TEST419):** cuando una frame supera cuatro fondos visibles, se examinan combinaciones de cuatro registros que contengan el fondo global. Para celdas cuyo fondo no cabe se busca un **glifo inverso exacto previamente asignado**; si el color de primer plano original cabe como nuevo fondo, se invierte el bitmap y se **intercambian primer plano y fondo**. Solo se acepta un plan que conserve **cada píxel y sus índices de color** según la auditoría del exportador. Si no existe una representación sin pérdidas se mantiene un error explícito, sin borrar colores.
+
+**Pruebas de código antes de publicar:** el JSON nuevo exigió inversiones en 4 celdas de la frame 22 y 28 celdas de la frame 24 dentro del viewport **40×25**. Ambas quedaron con registros de fondo **6, 0, 2 y 14**; se reutilizó el tile inverso existente (11/26), **62 glifos físicos** totales, sin superar 64. El JSON anterior de cinco fondos y el caso TEST418 original también pasaron el compositor y ensamblador de ASM. El archivo del usuario no se alteró. **VICE de TEST419 aún pendiente de confirmación del usuario.**
+
+**Nota:** esta solución no significa que la C64 acepte seis fondos simultáneos: aprovecha que el VIC-II permite un color de **primer plano individual por celda**, siempre que exista una forma inversa compatible. Tampoco genera nuevas formas ni modifica las originales si falta espacio.
+
 ## Selección de la ruta TEST418
 
 - **EBCM nativo:** se conserva el enrutamiento estático ya existente para frames compatibles.
