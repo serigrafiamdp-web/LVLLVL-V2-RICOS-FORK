@@ -380,7 +380,7 @@ function eligible412(self){
 }
 function collect412(self){
  var e=self.editor,g=e.graphic,fs=g.frames,l=e.layers.getSelectedLayerObject(),
-     ts=l.getTileSet(),glyphs=[],glyphTypes=[],out=[],last=null;
+     ts=l.getTileSet(),glyphs=[],glyphTypes=[],out=[],last=null,backgroundRepairs=[];
  if(!ts||!ts.tileData||ts.tileData.length<64||ts.getTileWidth()!=8||ts.getTileHeight()!=8)
    throw Error('ECM: charset C64 8x8 incompleto.');
  if(fs.some(function(f){return (f.charsetBank||1)===2;}))
@@ -485,6 +485,16 @@ function collect412(self){
    }
    glyphTypes.push(filled===0?'empty':filled===64?'solid':'mixed');
  }
+ // An existing inverted glyph allows the same two pixel colors to be
+ // represented without consuming an ECM background register. Only use
+ // bitmaps already assigned to physical charset slots. Nothing is deleted
+ // or approximated: the per-pixel audit below must still pass.
+ var inverseSlot=new Int16Array(64);inverseSlot.fill(-1);
+ for(var islot=0;islot<64;islot++)if(assigned[islot]&&slotPixels[islot]){
+   var invSig=slotPixels[islot].map(function(v){return v?0:1;}).join('');
+   if(Object.prototype.hasOwnProperty.call(byBitmap,invSig))
+     inverseSlot[islot]=byBitmap[invSig];
+ }
  for(var f=0;f<fs.length;f++){
   var win=fs[f].ricoWindowDimensionV1||{},ox=Number(win.x),oy=Number(win.y),
       W=g.getGridWidth(),H=g.getGridHeight();
@@ -522,8 +532,47 @@ function collect412(self){
     if(kind==='solid')bc=bg;
     cells.push([physicalID,fg,bc,sourceFg,sourceBg,expectedBitmap]);need.add(bc);
   }
-  if(need.size>4)throw Error('ECM: frame '+(f+1)+' usa '+need.size+
-    ' fondos ('+Array.from(need).join(',')+'); máximo cuatro.');
+  if(need.size>4){
+    // A document may use five or six visible background values yet still
+    // render losslessly with four ECM slots if mixed glyphs have an existing
+    // inverse. Choose a palette (always including the global background)
+    // and invert only cells whose old background is not in that palette.
+    var colorsSet=new Set(need);
+    for(var qi=0;qi<cells.length;qi++){
+      var srcCell=cells[qi];
+      if(glyphTypes[srcCell[0]]==='mixed'&&inverseSlot[srcCell[0]]>=0)
+        colorsSet.add(srcCell[1]);
+    }
+    var possible=Array.from(colorsSet).filter(function(v){return v!==bg;}).sort(function(a,b){return a-b;});
+    var best=null,seenColors=Array.from(need).sort(function(a,b){return a-b;});
+    for(var ca=0;ca<possible.length;ca++)
+    for(var cb=ca+1;cb<possible.length;cb++)
+    for(var cc=cb+1;cc<possible.length;cc++){
+      var palette=[bg,possible[ca],possible[cb],possible[cc]],
+          accepted=new Set(palette),changes=[],valid=true;
+      for(var pi=0;pi<cells.length;pi++){
+        var c0=cells[pi];
+        if(accepted.has(c0[2]))continue;
+        if(glyphTypes[c0[0]]==='mixed'&&inverseSlot[c0[0]]>=0&&
+           accepted.has(c0[1]))changes.push(pi);
+        else{valid=false;break;}
+      }
+      if(valid&&(!best||changes.length<best.changes.length))
+        best={palette:palette,changes:changes};
+    }
+    if(!best)throw Error('ECM: frame '+(f+1)+' tiene '+need.size+
+      ' fondos visibles ('+seenColors.join(',')+
+      ') y no hay combinación de cuatro fondos con glifos inversos existentes.');
+    best.changes.forEach(function(pos){
+      var value=cells[pos],oldForeground=value[1],oldBackground=value[2];
+      value[0]=inverseSlot[value[0]];
+      value[1]=oldBackground;
+      value[2]=oldForeground;
+    });
+    need=new Set(best.palette);
+    backgroundRepairs.push({frame:f+1,originalBackgrounds:seenColors,
+      palette:best.palette,adjustedCells:best.changes.length});
+  }
   var pal=last?last.slice():[bg];pal[0]=bg;
   Array.from(need).sort(function(a,b){return a-b;}).forEach(function(c){
    if(pal.indexOf(c)>=0)return;
@@ -559,7 +608,7 @@ function collect412(self){
   if(!Number.isInteger(dur)||dur<1||dur>65535)throw Error('ECM: duración inválida frame '+(f+1));
   out.push({screen:screen,colors:colors,pal:pal,border:border,dur:dur});
  }
- return {frames:out,charset:glyphs,
+ return {frames:out,charset:glyphs,backgroundRepairs:backgroundRepairs,
   remap:{usedEditorIndices:idList.length,physicalGlyphs:uniqueShapes,aliases:aliased,relocations:relocated,
          flippedVariants:Object.keys(variantsNeeded).length,newFlippedGlyphs:transformedShapes,
          highIndices:idList.filter(function(id){return id>=64;}).map(function(id){return {source:id,target:mapping[id]};})},
@@ -692,6 +741,7 @@ function export412(self,args){
  self.prg=prg;window.RICO_TEST350_LAST_REPORT={status:'TEST418 TEXTMODE/ECM PIXEL AUDITED — VICE PENDING',
     frames:p.frames.length,palettes:p.frames.map(function(f){return f.pal;}),
     frameViewports:p.frameViewports,pixelExact:true,ecmGlyphRemap:p.remap,
+    backgroundRepairs:p.backgroundRepairs,
     patchBytes:b.patchBytes,writes:b.writes,size:prg.length};
  if(args&&args.download===false)return prg;
  if(typeof window.download!=='function')throw Error('ECM: función de descarga no disponible.');
