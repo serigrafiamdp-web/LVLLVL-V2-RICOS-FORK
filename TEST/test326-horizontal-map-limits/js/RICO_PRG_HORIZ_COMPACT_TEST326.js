@@ -1024,7 +1024,9 @@ function exportECM205206(self,args,profile) {
    fastPlan:fastPlan?{maxChanges:fastPlan.maxChanges,averageChanges:fastPlan.averageChanges,distributed:!!fastPlan.distributed,bytes:fastPlan.bytes}:null};
  if(!args||args.download!==false){
   if(typeof window.download!=='function')throw Error('No está disponible download().');
-  window.download(prg,(args&&args.filename)||'RICO_ECM_GENERIC_FRAMES.prg','application/prg');
+  var filename=(args&&args.filename)||'RICO_ECM_GENERIC_FRAMES.prg';
+  if(!/\.prg$/i.test(filename))filename+='.prg';
+  window.download(prg,filename,'application/prg');
  }
  return prg;
 }
