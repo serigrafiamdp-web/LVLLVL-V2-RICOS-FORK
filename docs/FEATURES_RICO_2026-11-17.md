@@ -1,6 +1,6 @@
 # Funciones de LVLLVL RICO — inventario revisado
 
-**Auditoría documental: 17 de noviembre de 2026 (Argentina).**  
+**Inventario base: 17/11/2026. Actualización de funciones y bugs: 22/11/2026 (TEST418).**  
 **Editor que ejecuta el usuario:** [LVLLVL RICO](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/) · **Fuente de verdad:** `gh-pages/index.html` (133 scripts externos, 120 extensiones o pruebas relacionadas con RICO/SCUMM).  
 Este inventario describe **rutas presentes en la aplicación**, no afirma que todas las combinaciones generen un PRG funcional. Cualquier PASS se limita al caso efectivamente probado.
 
@@ -42,6 +42,7 @@ Este inventario describe **rutas presentes en la aplicación**, no afirma que to
 |---|---|
 | Texto estándar, C64 multicolor, ECM/EBCM | Modos y adaptadores, incluida restauración TEST372 |
 | EBCM con cuatro colores de fondo (registro $D024 preservado) | **TEST372 PASS del usuario** para LILCHEB; EBCM+BANK2 no certificado |
+| Text Mode con colores de fondo por celda → PRG ECM fijo multiframe | **TEST418 PASS del usuario en Rico y Brujo** (24 frames, 61 glifos físicos contando el espejado). Enrutamiento ECM automático solo al exportar; JSON intacto. [Detalle de bugs y límites](TEST418_TEXTMODE_ECM_BUGFIXES_2026-11-22.md) |
 | Multicolor Bitmap, herramientas de pintar, remapear y decolorizar | TEST279–289, incluido `RICO_DECOLORIZE_TEST287` |
 | Motores experimentales de bitmap con LUT, double buffer y speedcode distribuido | TEST290–297; **TEST297 PASS histórico en su alcance** |
 | SID integrado en algunas rutas PRG, reloj musical independiente donde está implementado | `RICO_PRG_EIGHT_FRAMES_ORIGINAL_SID_TEST207`; no universal |
@@ -62,6 +63,7 @@ Este inventario describe **rutas presentes en la aplicación**, no afirma que to
 | Exportador | Estado documentado |
 |---|---|
 | PRG clásico de James | Integrado; modo Extended corregido por TEST372, PASS en el caso LILCHEB |
+| **Text Mode → ECM (TEST418, ruta estática TEST350)** | **PASS del usuario, Rico y Brujo:** 24 frames fijas; remapeo de 61 glifos físicos con espejo, fondos por celda, paleta $D021–$D024 corregida, detección de Text Mode y PRG con sufijo `_ECM418.prg`. Sin Map Scroll, SID, BANK2, Group/Character Animate ni rotación en esta ruta; otros modos delegados |
 | Map Scroll y Group | Motores específicos; no todas las mezclas frame/BANK/SID/ECM tienen PASS |
 | Export C64 (NEW) | Heredado; ZIP de ejemplo del usuario tuvo nueve `asm/*.asm` que eran documentos HTML 404. No asumir que ese source ZIP recompila |
 | Export C64 Assembly → TASS | Formato de **datos**, no motor PRG completo de todas las funciones |
@@ -74,7 +76,8 @@ El README anterior de `main` enumeraba **62 funciones** y fechaba el "estado act
 
 ## 7. Fuentes y versiones
 
-- `gh-pages/index.html`: carga de scripts confirmada el 17/11.
+- `gh-pages/index.html`: fuente actual de scripts; la ruta **TEST418** está activa desde el 22/11 (módulo `TEST/test350-ecm-safe-router/js/RICO_ECM_SAFE_ROUTER_TEST350.js`). El conteo de scripts indicado al inicio pertenece a la auditoría base del 17/11.
+- [Ficha del bugfix TEST418 y PASS de Rico y Brujo](TEST418_TEXTMODE_ECM_BUGFIXES_2026-11-22.md).
 - [Progreso 16/11 — TEST364–372](PROGRESO_2026-11-16.md).
 - [Prueba y causa de regresión TEST372 EBCM](../TEST/test372-restore-ebcm-export/README.md).
 - [Experimento TEST371 64tass](../TEST/test371-muzza-live-asm/README.md).
