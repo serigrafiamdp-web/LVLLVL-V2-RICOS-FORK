@@ -982,6 +982,10 @@ function exportECM205206(self,args,profile) {
  var plan=analyze(profile),frames=synthCollect(self);
  var stats=encodeCollected(profile,plan,frames),packed=allocateSafe420(frames);
  var quick421=attachQuick421(frames,packed);
+ if(quick421)window.RICO_TEST421_RAM={
+  frames:frames.length,quickFrames:quick421.enabled,quickBytes:quick421.bytes,
+  compactScheme:packed.scheme,lossless:true
+ };
  var source=patchASM(build206({frames:frames,packed:packed}),plan.palettes);
  var pingpong=false,optimized=false,pp=window.RICO_TEST403_FRAME_PINGPONG;
  if(pp&&pp.request&&pp.patch){
@@ -1016,7 +1020,8 @@ function exportECM205206(self,args,profile) {
  if(!vic.valid||!integrity.valid)throw Error('ECM: falla en auditoría de PRG o frames.');
  window.RICO_TEST206_LAST_ECM={mode:'extended',frames:frames.length,direction:frames[frames.length-1].type,
    palettes:plan.palettes,optimized:optimized,optimizationFallback:fastError,packed:integrity.valid,pingpong:pingpong,size:prg.length,
-   fastPlan:fastPlan?{maxChanges:fastPlan.maxChanges,averageChanges:fastPlan.averageChanges}:null};
+   quickFrames:quick421?quick421.enabled:0,quickBytes:quick421?quick421.bytes:0,
+   fastPlan:fastPlan?{maxChanges:fastPlan.maxChanges,averageChanges:fastPlan.averageChanges,distributed:!!fastPlan.distributed,bytes:fastPlan.bytes}:null};
  if(!args||args.download!==false){
   if(typeof window.download!=='function')throw Error('No está disponible download().');
   window.download(prg,(args&&args.filename)||'RICO_ECM_GENERIC_FRAMES.prg','application/prg');
