@@ -319,7 +319,15 @@ function synthCollect(self){
   if(t&&t!=='left'&&t!=='right')throw new Error('TEST206: frame '+(n+1)+' requiere scroll Left/Right o OFF; no se exporta otro efecto silenciosamente.');
   if(still){
    var w=frame.ricoWindowDimensionV1||{};
-   if(w.width!==40||w.height!==25)w={x:0,y:0,width:40,height:25};
+   // TEST422: a still 52x25 editor Window is not a 52-column C64 viewport.
+   // Center its existing 40-column hardware view (X=6) without changing the
+   // 52-column source map, glyphs or the next scrolling frame's geometry.
+   if(w.width===52&&w.height===25&&w.x===0&&w.y===0&&
+      gr.getGridWidth&&gr.getGridWidth()===52){
+     w=Object.assign({},w,{x:6,width:40});
+   }else if(w.width!==40||w.height!==25){
+     w={x:0,y:0,width:40,height:25};
+   }
    var area=frame.ricoScrollAreaV1||{};
    if(area.width<40||area.height<25)area={x:w.x||0,y:w.y||0,width:40,height:25};
    current=Object.assign({},frame,{ricoMapScrollV1:{type:'right',pixelsPerStep:1,ticksPerStep:1},ricoWindowDimensionV1:w,ricoScrollAreaV1:area});
