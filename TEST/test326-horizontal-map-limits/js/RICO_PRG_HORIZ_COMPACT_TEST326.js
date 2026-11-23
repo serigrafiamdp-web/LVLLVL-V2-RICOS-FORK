@@ -455,6 +455,12 @@ function identify(self,args){
      l=ed&&ed.layers&&ed.layers.getSelectedLayerObject&&ed.layers.getSelectedLayerObject();
  if(!g||!fs||(fs.length<2||fs.length>32)||g.getGridWidth()!==52||g.getGridHeight()!==25||!l)return null;
  var mode=l.getScreenMode&&l.getScreenMode();
+ // TEST421: the file can remain editable in Text Mode while Export > PRG
+ // explicitly selects Extended Background Colour Mode. Route by OUTPUT mode,
+ // not only by the editor layer mode; never hijack a normal Text Mode export.
+ var requested=args&&String(args.mode||'').toLowerCase();
+ if(mode==='textmode'&&(requested==='extended'||requested==='c64ecm'||requested==='ecm'))
+   mode='c64ecm';
  if(!isCompatibleVideo(mode)||!l.getCell||!l.getTileSet)return null;
  for(var i=0;i<fs.length;i++){
   var cfg=fs[i]&&fs[i].ricoMapScrollV1||{},dir=cfg.type||'';
@@ -487,7 +493,12 @@ function analyze(profile){
   var main=frameBg(layer,n),bgSet={},fr=fs[n],win=fr.ricoWindowDimensionV1||{},
       area=fr.ricoScrollAreaV1||{};
   if(!Number.isInteger(main)||main<0||main>15)throw Error('TEST408: fondo global inválido frame '+(n+1));
-  if(win.height!==25||(win.width!==40&&win.width!==41)||
+  // A still frame may deliberately use the full 52x25 source; the C64
+  // continues to display 40 columns. Only the moving frame needs strict
+  // viewport geometry. Preserve its original source and frame index.
+  var still=!((fr.ricoMapScrollV1||{}).type);
+  if(win.height!==25||(!still&&(win.width!==40&&win.width!==41))||
+     (still&&(!Number.isInteger(win.width)||win.width<40||win.width>52))||
      !Number.isInteger(win.x)||win.x<0||win.x+40>52)
     throw Error('TEST408: Window no compatible en frame '+(n+1));
   if(n===fs.length-1&&(!Number.isInteger(area.x)||!Number.isInteger(area.width)||
@@ -629,6 +640,10 @@ function auditPacked(bytes,packed,expected){
 // Generate TEST405-compatible per-camera color change tables for ANY frame
 // count; the 40x25 screen and the last moving frame govern the color deltas.
 function incrementalPlan406(frames,packed){
+ // TEST421: last scrolling frame needs 1T/8px color updates even when it has
+ // >60 changed color-RAM cells per step. Table data are distributed across
+ // two free post-payload RAM banks without crossing C64 I/O or the group area.
+ // Unsupported memory layouts fall back safely to the previous PASS renderer.
  if(!frames||frames.length<2||!packed||!packed.entries)return null;
  var fr=frames[frames.length-1],n=fr.areaWidth,dir=fr.type;
  if(n<40||n>255||fr.srcStride!==2*n||fr.colors.length!==50*n||
@@ -644,35 +659,61 @@ function incrementalPlan406(frames,packed){
    delta.push(dst&255,dst>>8,newColor);
   }
   var count=delta.length/3;
-  if(count>60)return null;
+  if(count>128)return null; // bounded IRQ workload, 8-bit count
   if(count>max)max=count;
   counts.push(count);parts.push(delta);total+=delta.length;
  }
- var origin=0xe000;
+ // Keep every new segment above the highest packed data segment to preserve
+ // ascending assembly addresses. This deliberately forgoes holes if packed
+ // resources already reached $E000, rather than risking an overlay.
+ var packedEnd=0;
  for(var k=0;k<packed.entries.length;k++){
   var entry=packed.entries[k],end=entry.address+entry.bytes.length;
-  if(entry.address>=0xe000&&entry.address<0xff00)origin=Math.max(origin,end);
+  if(end>packedEnd)packedEnd=end;
  }
- var required=3*n+total;
- if(origin+required>0xff00)return null;
- var low=[],high=[],payload=[],addr=origin+3*n;
+ if(packedEnd>0xd000)return null;
+ var pools=[
+  {ptr:Math.max(0xb000,packedEnd),end:0xd000},
+  {ptr:0xe000,end:0xff00}
+ ];
+ if(pools[0].ptr>0xd000)return null;
+ function allocateBytes(size){
+  for(var p=0;p<pools.length;p++){
+   if(pools[p].end-pools[p].ptr>=size){
+    var position=pools[p].ptr;pools[p].ptr+=size;return position;
+   }
+  }
+  return null;
+ }
+ var tableBytes=3*n,tablePos=allocateBytes(tableBytes);
+ if(tablePos===null)return null;
+ var locations=[];
  for(var i=0;i<n;i++){
-  var pointer=addr+payload.length;
-  low.push(pointer&255);high.push(pointer>>8);
-  Array.prototype.push.apply(payload,parts[i]);
+  var a=allocateBytes(parts[i].length);
+  if(a===null)return null;
+  locations.push(a);
  }
+ var low=locations.map(function(a){return a&255;});
+ var high=locations.map(function(a){return(a>>8)&255;});
  function byteRows(data){
   var lines=[];for(var j=0;j<data.length;j+=16)
    lines.push('!byte '+data.slice(j,j+16).map(hex).join(','));
   return lines.join('\n');
  }
- var str='*=$'+('0000'+origin.toString(16)).slice(-4)+
-  '\ncolor405_count\n'+byteRows(counts)+
-  '\ncolor405_ptr_lo\n'+byteRows(low)+
-  '\ncolor405_ptr_hi\n'+byteRows(high)+
-  '\ncolor405_entries\n'+byteRows(payload)+'\n';
- return {colors:str,bytes:required,poolStart:origin,
-  maxChanges:max,averageChanges:total/(3*n),width:n,direction:dir};
+ function segment(addr,label,data){
+  return '*=$'+('0000'+addr.toString(16)).slice(-4)+
+    '\n'+label+'\n'+byteRows(data)+'\n';
+ }
+ var str=segment(tablePos,'color405_count',counts);
+ // Maintain contiguous label offsets for the three 48-byte pointer tables.
+ str=segment(tablePos,'color405_count',counts)+
+   'color405_ptr_lo\n'+byteRows(low)+'\n'+
+   'color405_ptr_hi\n'+byteRows(high)+'\n';
+ for(var j=0;j<n;j++)if(parts[j].length)
+  str+=segment(locations[j],'color405_cam_'+j,parts[j]);
+ return {colors:str,bytes:tableBytes+total,poolStart:tablePos,
+  maxChanges:max,averageChanges:total/(3*n),width:n,direction:dir,
+  distributed:true,segments:n+1};
 }
 
 function assemble(src){
