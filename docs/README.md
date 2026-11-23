@@ -32,7 +32,7 @@
 
 [Arquitectura anterior y SID](ARQUITECTURA_MOTOR_Y_EXPORT.md) · [EBCM horizontal TEST326–328](FEATURES_EXPORT_PRG_ECM_TEST326_328.md) · [Cronología TEST214–228](CRONOLOGIA_TEST214_228.md) · [Historial unificado](HISTORIAL_UNIFICADO_PRUEBAS.md) · [Estado 04/11](ESTADO_PROYECTO_2026-11-04.md) · [MASTER 22/10](ESTADO_MASTER_22_OCTUBRE_2026.md) · [Cierre anterior TEST369](CIERRE_TEST369_PASS_2026-11-16.md).
 
-Las fechas 04/11 y 14/11 de archivos históricos **son correctas para esos registros**. Lo que se corrigió es la **fecha del estado actual de los índices**, ahora 16/11.
+Las fechas 04/11, 14/11, 16/11 y 17/11 de los documentos históricos se conservan porque corresponden a sus auditorías originales. **Este índice fue actualizado el 22/11/2026** para incluir TEST418; no se reescribieron los registros previos.
 
 **Reglas:** desarrollar en `gh-pages`, mantener orden de wrappers, no agregar restricciones globales, separar PASS del usuario, test JS, ensamblado y VICE. **La corrección TEST402 no constituye garantía de ausencia de regresiones**: revisar el caso 52×25 / 11 frames con C64 Multicolor documentado en la matriz. No publicar proyectos privados de prueba sin permiso.
 
