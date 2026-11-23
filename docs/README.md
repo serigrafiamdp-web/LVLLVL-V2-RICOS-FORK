@@ -1,8 +1,10 @@
 # Documentación técnica de LVLLVL RICO
 
-**Actualizada: 21/11/2026 (Argentina)** · [README principal con nuevas features RICO](../README.md) · [Editor público](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/)
+**Actualizada: 22/11/2026 (Argentina)** · [README principal con nuevas features RICO](../README.md) · [Editor público](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/)
 
 ## Novedades y progreso
+
+- [**TEST418 — Text Mode a ECM, conservación de fondos y glifos**](TEST418_TEXTMODE_ECM_BUGFIXES_2026-11-22.md): **PASS del usuario en Rico y Brujo, 24 frames**. Corregidos el enrutamiento por modo y los slots de color de fondo duplicados; reserva de variantes espejadas y JSON intacto. Limitado a la ruta estática sin Map Scroll, SID, BANK2 ni Group.
 
 - [**Matriz viva: modos de exportación desbloqueados**](MODOS_EXPORTACION_DESBLOQUEADOS.md): restricciones históricas, evidencia PASS y combinaciones pendientes.
 - [**TEST402 — ECM 11 frames + horizontal, cuatro fondos**](../TEST/test402-ecm-no-false-sid/README.md): **PASS informado por el usuario para NINE OK**, checkpoint de código `7fc4faa`, alcance y posible colisión de router descritos.
