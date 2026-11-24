@@ -431,6 +431,14 @@ ToPRGAdv.prototype.createPRG=function(args){
   return prg;
  }catch(e){
   state.lastError=String(e&&e.message||e);
+  // Extremely dense new artwork may exceed the safe one-tick raster budget.
+  // Avoid blocking existing exports: use the prior engine with a traceable
+  // explicit fallback instead of creating broken fast code.
+  if(state.lastError.indexOf('scene too dense for safe 50Hz speedcode')>=0){
+   state.route='FALLBACK — 50Hz budget exceeded';
+   if(window.console&&console.warn)console.warn('[TEST429] scene too dense; keeping prior exporter',state.lastError);
+   return prev.apply(this,arguments);
+  }
   state.route='TEST429 ERROR';
   if(window.console&&console.error)console.error('[TEST429]',e);
   if(window.alert)window.alert('TEST429: '+state.lastError);
