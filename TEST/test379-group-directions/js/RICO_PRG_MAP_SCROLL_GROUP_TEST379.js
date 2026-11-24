@@ -359,7 +359,7 @@ function collect(self,args){
     bank1=converted.bank1;bank2=converted.bank2;blankChar=converted.blank;
   }else blankChar=chooseBlankChar(frames,bank1,bank2,nativeAnimations,group155?group155.ids:[]);
   if(group379)group155=null;
-  return {editor:ed,layer:layer,tileSet:ts,frames:frames,bank1:bank1,bank2:bank2,hasScroll:hasScroll,blankChar:blankChar,nativeAnimations:nativeAnimations,group155:group155,group379:group379,ecm:ecm};
+  return {editor:ed,layer:layer,tileSet:ts,frames:frames,bank1:bank1,bank2:bank2,hasScroll:hasScroll,blankChar:blankChar,nativeAnimations:nativeAnimations,group155:group155,group379:group379,ecm:ecm,sidRequested:!!(args&&(args.sidData||args.musicData||args.music==='sid'||args.music==='yes'))};
 }
 function supports(self,args){
   var ed=self.editor;if(!ed)return false;
@@ -496,31 +496,32 @@ function buildSource(d,options){
     Math.max(64,Math.min(112,144-Math.max(0,groupCells376-8)*4)):144):40;
   var fastColorOnePass=((f.length===1 && f[0].ticks===1 &&
     f[0].pixels===1 && f[0].typeCode>=1 && f[0].typeCode<=4) || fastImage374);
-  // TEST425: restore the existing direct 1024-byte Color RAM streamer for
-  // ordinary 40x25 / 1-frame / BANK1 C64 Standard Ping Pong Right at 8px/1T.
-  // TEST379's sparse scan+40-patches/IRQ path stalls for several frames when
-  // the entire image moves. Copy the already prepared 4-page color buffer
-  // during the bottom raster IRQ instead, keeping the colors and character
-  // screen swap together. This removes a 1000-cell sparse scan AND the
-  // 40-cell-per-IRQ queue, and uses existing proven byte-copy code.
-  // Never route ECM, SID, Group, native glyph animations or other modes here.
-  var fastColor425=(f.length===1 && f[0].typeCode===6 &&
-    f[0].ticks===1 && f[0].pixels===8 && f[0].bank===1 &&
-    !d.ecm && d.layer && d.layer.getScreenMode &&
+  // TEST426: Restore the *existing* direct Color RAM compositor, broadly for
+  // normal one-frame C64 Standard/Text scrolls, all 16 cardinal/move/pingpong
+  // types and 2..8 pixels per tick. The old sparse 40-color IRQ queue forces
+  // several frame stalls on dense 40x25 artwork, regardless of direction.
+  // Keep 1px fast-prefetch, ECM, multiframe, SID, Group, native animated
+  // characters, and 2-bank effects on their previously tested paths.
+  var sid426=window.RICO_TEST207_ORIGINAL_SID,
+      sidState426=sid426&&sid426.getState&&sid426.getState(),
+      sidActive426=!!(sidState426&&sidState426.enabled);
+  var fastColor426=(f.length===1 && f[0].typeCode>=1 &&
+    f[0].typeCode<=16 && f[0].pixels>=2 && f[0].pixels<=8 &&
+    f[0].bank===1 && !d.ecm && !sidActive426 &&
+    !d.sidRequested && d.layer && d.layer.getScreenMode &&
     (d.layer.getScreenMode()==='c64standard'||d.layer.getScreenMode()==='textmode') &&
     !d.group155 && !d.group379 && !d.nativeAnimations.length &&
     !d.fastGroups.length &&
-    f[0].window && f[0].window.x===0 && f[0].window.y===0 &&
-    f[0].window.width===40 && f[0].window.height===25 &&
-    f[0].scrollArea && f[0].scrollArea.x===0 && f[0].scrollArea.y===0 &&
-    f[0].scrollArea.width===40 && f[0].scrollArea.height===25);
-  if(fastColor425){
-    window.RICO_TEST425_SCROLL_ROUTE={engine:'TEST379 / direct Color RAM',
-      scroll:'pingpong-right',pixels:8,ticks:1,mode:d.layer.getScreenMode(),
-      safe:true,frames:1,visualTest:'VICE pending'};
-    console.info('[RICO TEST425] 40x25 8px/1T direct front-buffer Color RAM, no delayed sparse patches');
+    f[0].screen && f[0].colors && f[0].screen.length===1000 &&
+    f[0].colors.length===1000);
+  if(fastColor426){
+    window.RICO_TEST426_SCROLL_ROUTE={engine:'TEST379 / direct Color RAM',
+      effect:f[0].type, pixels:f[0].pixels,ticks:f[0].ticks,
+      mode:d.layer.getScreenMode(),frames:1,color:'full-color 4-page copy',
+      stage:'VERIFIED ASM / VICE pending'};
+    if(window.console&&console.info)
+      console.info('[RICO TEST426] direct Color RAM renderer:',window.RICO_TEST426_SCROLL_ROUTE);
   }
-
   if(fastImage374){
     window.RICO_TEST374_IMAGE_SCROLL.builds++;
     window.RICO_TEST374_IMAGE_SCROLL.last={frames:1,direction:'right',pixels:8,ticks:1,
@@ -724,7 +725,7 @@ function buildSource(d,options){
   out.push(' sta main_busy');
   out.push(' jsr prepare_requested');
   out.push(' jsr prepare_colors_requested');
-  if(!fastColor425)out.push(' jsr build_sparse_colors');
+  if(!fastColor426)out.push(' jsr build_sparse_colors');
   out.push(' lda #$00');
   out.push(' sta main_busy');
   out.push(' lda #$01');
@@ -2198,9 +2199,16 @@ function buildSource(d,options){
   out.push(' jmp prepare_ping_screen');
   out.push('');
   out.push('commit_prepared');
-  out.push(' jsr swap_screens');
-  if(fastColor425)out.push(' jsr copy_color_front_to_ram');
-  else out.push(' jsr begin_sparse_colors');
+  if(fastColor426){
+    // TEST426: preload Color RAM while the old front screen is still visible,
+    // then flip $D018 once the new colors have been copied from the backplane.
+    out.push(' jsr swap_screen_ptrs');
+    out.push(' jsr copy_color_front_to_ram');
+    out.push(' jsr update_d018');
+  }else{
+    out.push(' jsr swap_screens');
+    out.push(' jsr begin_sparse_colors');
+  }
   out.push(' lda prep_target_fine');
   out.push(' sta fine_pos');
   out.push(' jsr apply_scroll_regs');
