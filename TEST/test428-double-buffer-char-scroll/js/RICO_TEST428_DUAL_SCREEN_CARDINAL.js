@@ -278,6 +278,13 @@ ToPRGAdv.prototype.createPRG=function(args){
  }catch(err){
   state.route='ERROR';state.lastError=String(err&&err.message||err);
   console.error('[TEST428]',err);
+  // If the scene exceeds the safe raster color budget, do not break Export:
+  // leave its previously selected engine in charge. Report the selection.
+  if(/^TEST428: [0-9]+ color edges exceed PAL border budget/.test(state.lastError)){
+   state.route='FALLBACK — dense Color RAM scene';
+   console.warn('[TEST428] Color RAM exceeds safe border window; delegating.');
+   return previous.apply(this,arguments);
+  }
   if(window.alert)window.alert('TEST428: '+state.lastError);
   return false;
  }
