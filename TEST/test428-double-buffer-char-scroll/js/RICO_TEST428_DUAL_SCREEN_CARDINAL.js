@@ -96,20 +96,33 @@ function colorEdges(d){
 }
 function coloredIRQ(out,edges,direction){
  out.push(direction==='right'?'color_patch_right428':'color_patch_left428');
- for(var i=0;i<edges.length;i++){
-  var e=edges[i],idx=e.y*40+e.x,pos=0xd800+idx;
-  out.push(' lda #'+b(direction==='right'?e.next:e.old));
-  if(e.x===0){
-   out.push(' sta '+a(pos)+',x');
-  }else{
-   var label=(direction==='right'?'r':'l')+'428_'+i;
-   out.push(' cpx #'+b(40-e.x));
+ for(var col=0;col<40;col++){
+  var changes=edges.filter(function(e){return e.x===col;});
+  if(!changes.length)continue;
+  var label=(direction==='right'?'r':'l')+'428col'+col;
+  if(col>0){
+   // One branch per COLUMN, not one branch per COLOR CELL.
+   // The BCC crosses just one JMP, so it can never run out of 6502
+   // relative-branch range even for 25 changing rows.
+   out.push(' cpx #'+b(40-col));
    out.push(' bcc '+label+'_direct');
-   out.push(' sta '+a(pos-40)+',x');
-   out.push(' jmp '+label+'_end');
+   out.push(' jmp '+label+'_wrapped');
    out.push(label+'_direct');
+  }
+  for(var i=0;i<changes.length;i++){
+   var e=changes[i],pos=0xd800+e.y*40+e.x;
+   out.push(' lda #'+b(direction==='right'?e.next:e.old));
    out.push(' sta '+a(pos)+',x');
-   out.push(label+'_end');
+  }
+  if(col>0){
+   out.push(' jmp '+label+'_done');
+   out.push(label+'_wrapped');
+   for(var i=0;i<changes.length;i++){
+    var e=changes[i],pos=0xd800+e.y*40+e.x-40;
+    out.push(' lda #'+b(direction==='right'?e.next:e.old));
+    out.push(' sta '+a(pos)+',x');
+   }
+   out.push(label+'_done');
   }
  }
  out.push(' rts');
@@ -142,7 +155,7 @@ function makeCopy(out,from,to,direction){
  return name;
 }
 function build(d){
- var edges=colorEdges(d),maxCycles=edges.length*15+250;
+ var edges=colorEdges(d),maxCycles=edges.length*7+40*12+250;
  // Border raster at $FA; conservative color writes must finish
  // before next frame's first visible text row. Heavy color scenes
  // stay in their established fallback engine instead of tearing.
