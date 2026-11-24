@@ -338,8 +338,16 @@ function build(d){
  if(kind==='left'){
   out.push(' jmp prepare429_left');
  }else{
-  out.push(' clc',' adc #$01',
-   ' tax',
+  out.push(' clc',' adc #$01');
+  // TEST430: ordinary WRAP Right must pass 0 (not 40) as the
+  // absolute 40-column screen offset to generated delta speedcode.
+  // Otherwise the leftmost column is accidentally written into the
+  // next physical screen row on every full-screen revolution.
+  // Ping Pong is NOT wrapped: it must retain X=40 for blank/retract.
+  if(kind==='right')out.push(
+   ' cmp #$28',' bne prepare429_right_wrapped',
+   ' lda #$00','prepare429_right_wrapped');
+  out.push(' tax',
    ' lda front429',' bne prepare429_right_a',
    ' jsr delta429_r_800',
    ' rts',
