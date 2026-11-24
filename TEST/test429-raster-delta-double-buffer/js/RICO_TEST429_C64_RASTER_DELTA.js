@@ -364,6 +364,9 @@ function build(d){
    'prepare429_left_a',
    ' jsr delta429_l_400',' rts');
  }
+ // The shared prepare dispatch mentions this label even for Right-only,
+ // where reverse429 is always zero. Keep an explicit safe dead-end.
+ if(kind==='right')out.push('prepare429_left',' rts');
  out.push('front429','!byte $00',
   'position429','!byte $00',
   'ready429','!byte $00',
