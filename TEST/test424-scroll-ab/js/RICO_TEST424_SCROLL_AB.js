@@ -14,7 +14,7 @@ var mode=/^(?:fast|base)$/.test((new URLSearchParams(location.search)).get('test
 var fast=mode==='fast';
 var old=ToPRGAdv.prototype.createPRG;
 var state={version:424,variant:fast?'FAST (96 changes/IRQ)':'BASE (40 changes/IRQ)',attempts:0,applied:0,last:'READY',eligible:false,error:null};
-var ANCHOR='commit_sparse_colors\n lda #$28\n sta patch_budget';
+var ANCHOR=' lda #$28\n sta patch_budget\npatch_commit_loop';
 function hasExtras(ts){
  if(!ts)return true;
  var r=ts.getDocRecord&&ts.getDocRecord(),data=r&&r.data||{},groups=data.ricoGroupAnimationsV1||{};
@@ -48,9 +48,10 @@ function eligible(self,args){
 }
 function patch(source){
  if(typeof source!=='string'||source.indexOf('frame_tick_scroll\n')<0||
-    source.indexOf('build_sparse_colors\n')<0)return{source:source,patched:false};
+    source.indexOf('build_sparse_colors\n')<0||
+    source.indexOf('commit_sparse_colors\n')<0)return{source:source,patched:false};
  if(source.split(ANCHOR).length!==2)return{source:source,patched:false};
- return{source:source.replace(ANCHOR,'commit_sparse_colors\n lda #$60\n sta patch_budget'),
+ return{source:source.replace(ANCHOR,' lda #$60\n sta patch_budget\npatch_commit_loop'),
    patched:true};
 }
 ToPRGAdv.prototype.createPRG=function(args){
