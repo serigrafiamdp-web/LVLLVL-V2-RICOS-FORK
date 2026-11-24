@@ -374,12 +374,18 @@ function build(d){
  out.push('*=$4400');data(out,d.colors);
  out.push('*=$4800');data(out,firstHidden(d));
  out.push('*=$8000');
- emitDelta(out,d,0x0400,'right');
- emitDelta(out,d,0x0800,'right');
- emitDelta(out,d,0x0400,'left');
- emitDelta(out,d,0x0800,'left');
- emitColor(out,d,'right');
- emitColor(out,d,'left');
+ // Wrap Right/Left only need the selected direction's code.
+ // This halves the generated speedcode and keeps it below C64 I/O $D000.
+ if(kind!=='left'){
+  emitDelta(out,d,0x0400,'right');
+  emitDelta(out,d,0x0800,'right');
+  emitColor(out,d,'right');
+ }
+ if(kind!=='right'){
+  emitDelta(out,d,0x0400,'left');
+  emitDelta(out,d,0x0800,'left');
+  emitColor(out,d,'left');
+ }
  out.push('test429_speed_end');
  return{source:out.join('\n')+'\n',metrics:m};
 }
