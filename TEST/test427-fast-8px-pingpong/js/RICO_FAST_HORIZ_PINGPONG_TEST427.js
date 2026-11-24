@@ -185,8 +185,8 @@ function build(d){
  '*=$3000'
  ];
  printData(out,d.charset);
- out.push('*=$4000');printData(out,d.screen);out.push('!fill 24,$00');
- out.push('*=$4400');printData(out,d.colors);out.push('!fill 24,$00');
+ out.push('*=$4000');printData(out,d.screen);printData(out,new Uint8Array(24));
+ out.push('*=$4400');printData(out,d.colors);printData(out,new Uint8Array(24));
  out.push('*=$a000');
  patchRoutine(out,e,'right');patchRoutine(out,e,'left');
  out.push('test427_speedcode_end');
