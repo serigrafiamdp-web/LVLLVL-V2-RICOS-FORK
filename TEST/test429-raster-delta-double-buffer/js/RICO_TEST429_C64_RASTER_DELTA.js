@@ -379,6 +379,10 @@ function build(d){
   'position429','!byte $00',
   'ready429','!byte $00',
   'reverse429','!byte $00',
+  // TEST430 binary signature: lets us identify the actual engine in an
+  // uploaded PRG without assuming that a particular browser route ran.
+  'test430_engine_signature',
+  '!byte $52,$49,$43,$4f,$34,$33,$30',  // "RICO430"
   'test429_kernel_end',
   '*=$3000'
  );
