@@ -124,7 +124,7 @@ function emitDelta(out,d,screen,dir){
   }
   if(!arr.length)continue;
   var lab=name+'_j'+j;
-  if(j>0){
+  if(j>0||(ping&&dir==='right')){
    out.push(' cpx #'+byte(40-j));
    out.push(' bcc '+lab+'_in');
    if(ping)out.push(' jmp '+lab+'_end');
@@ -143,7 +143,7 @@ function emitDelta(out,d,screen,dir){
     out.push(' sta '+addr(arr[a].address-40)+',x');
    }
   }
-  if(j>0)out.push(lab+'_end');
+  if(j>0||(ping&&dir==='right'))out.push(lab+'_end');
  }
  if(ping){
   // Two cells at the moving reveal edge (X-2 and X-1) have to become blank.
