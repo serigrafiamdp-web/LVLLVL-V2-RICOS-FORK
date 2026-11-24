@@ -505,7 +505,11 @@ function buildSource(d,options){
   var sid426=window.RICO_TEST207_ORIGINAL_SID,
       sidState426=sid426&&sid426.getState&&sid426.getState(),
       sidActive426=!!(sidState426&&sidState426.enabled);
-  var fastColor426=(f.length===1 && f[0].typeCode>=1 &&
+  var fastColor426=(d.editor && d.editor.graphic &&
+    d.editor.graphic.getGridWidth && d.editor.graphic.getGridHeight &&
+    d.editor.graphic.getGridWidth()===40 &&
+    d.editor.graphic.getGridHeight()===25 &&
+    f.length===1 && f[0].typeCode>=1 &&
     f[0].typeCode<=16 && f[0].pixels>=2 && f[0].pixels<=8 &&
     f[0].bank===1 && !d.ecm && !sidActive426 &&
     !d.sidRequested && d.layer && d.layer.getScreenMode &&
