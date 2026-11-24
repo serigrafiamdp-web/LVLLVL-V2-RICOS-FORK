@@ -347,22 +347,24 @@ function build(d){
    ' jsr delta429_r_400',
    ' rts');
  }
- out.push('prepare429_left');
- if(ping){
-  out.push(' lda position429',' cmp #$28',
-   ' bne prepare429_left_go',
-   ' rts','prepare429_left_go');
+ if(kind!=='right'){
+  out.push('prepare429_left');
+  if(ping){
+   out.push(' lda position429',' cmp #$28',
+    ' bne prepare429_left_go',
+    ' rts','prepare429_left_go');
+  }
+  out.push(' lda position429',
+   ' bne prepare429_left_dec',
+   ' lda #$28',
+   'prepare429_left_dec',
+   ' sec',' sbc #$01',' tax',
+   ' lda front429',' bne prepare429_left_a',
+   ' jsr delta429_l_800',' rts',
+   'prepare429_left_a',
+   ' jsr delta429_l_400',' rts');
  }
- out.push(' lda position429',
-  ' bne prepare429_left_dec',
-  ' lda #$28',
-  'prepare429_left_dec',
-  ' sec',' sbc #$01',' tax',
-  ' lda front429',' bne prepare429_left_a',
-  ' jsr delta429_l_800',' rts',
-  'prepare429_left_a',
-  ' jsr delta429_l_400',' rts',
-  'front429','!byte $00',
+ out.push('front429','!byte $00',
   'position429','!byte $00',
   'ready429','!byte $00',
   'reverse429','!byte $00',
