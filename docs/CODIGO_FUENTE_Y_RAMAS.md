@@ -2,6 +2,14 @@
 
 **Auditoría: 24 de noviembre de 2026.** Este documento es un índice del repositorio, no una fusión ni una actualización de los ejecutables. Conserva los PASS previos; los tests de VICE pendientes siguen pendientes.
 
+## For Susanna / Bass Cadet: primero la procedencia y la ruta real
+
+**[START HERE — código original de James versus extensiones RICO desarrolladas con IA](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/START_HERE_BASS_CADET.md)** — explica cómo funciona la cadena de hooks/prototipos sin atribuir los experimentos a James.
+
+**[Carga real de scripts y orden de ejecución](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/ACTIVE_RUNTIME_MANIFEST.md)** · **[Metodología numerada TEST → PRG → VICE → PASS/FAIL](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST_WORKFLOW.md)** · **[Histórico archivado](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/HISTORIAL_TESTS_ARCHIVADOS.md)** · **[Informe de limpieza](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST_CLEANUP_AUDIT_2026-11-24.md)**.
+
+El árbol \`gh-pages\` ahora contiene únicamente los 68 grupos TEST necesarios según el loader activo y conserva **todos** los 140 scripts de ejecución. Los 79 grupos retirados permanecen sin cambios en una rama de archivo; \`main\` y los fuentes originales derivados de James no fueron reorganizados.
+
 ## Accesos directos
 
 | Qué querés ver | Enlace |
