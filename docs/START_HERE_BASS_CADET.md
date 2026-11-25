@@ -2,7 +2,7 @@
 ## Source provenance, runtime entry points, and experiment workflow
 
 **For Susanna (Bass Cadet) and anyone who prefers reading the complete code.**
-Last checked: 2026-11-24. Documentation only; no runtime patch.
+Last checked: 2026-11-25. Documentation only; no runtime patch.
 
 > **Do not treat every file in this repository as one homogeneous codebase.** It is an upstream fork with a sizeable layer of later RICO experiments and live wrappers. This is a **map to the source**, not a claim that all tests are integrated cleanly.
 
@@ -32,6 +32,18 @@ Last checked: 2026-11-24. Documentation only; no runtime patch.
 - **Archive for inactive prototypes:** [HISTORIAL_TESTS_ARCHIVADOS.md](HISTORIAL_TESTS_ARCHIVADOS.md).
 
 **Caution:** AI-assisted is a development provenance disclosure, **not a maturity or quality label**. Some RICO modules have PASS; others are exploratory or work only under narrow conditions. A descriptive "TEST" filename does NOT prove the module is inactive.
+
+### Featured RICO capability — Live C64 PRG capture into editable frames
+
+**Import → C64 Formats → Capture → New Frame** · **User-confirmed working with PRG graphics and tilesets (2026-11-25).**
+
+Run a C64 executable in the integrated emulator, navigate to the desired scene, and capture it directly into the editor as an editable character-based frame. Repeat without closing the import dialog to build a sequence from the running program. Unlike a screenshot-to-PETSCII converter, this reads the VIC-II screen codes, Color RAM, complete 2 KB character set and background/multicolor register values directly.
+
+The current TEST271/411 capture module reuses identical glyphs, allocates new patterns to unused shared tiles, remaps the newly captured frame, and preserves previous frames and the existing canvas dimensions. The Oil's Well level/warp controls are a game-specific experimental aid; the **Capture → New Frame** button also supports general PRG character-screen capture.
+
+This is a distinctive graphics-recovery and animation-authoring workflow, not merely an import format. It is not a general reconstruction of sprites, bitmap screens or raster effects; captures must fit the shared charset and compatible layer mode. The maintainer reports successful PRG graphics and tileset capture; no universal compatibility claim is made.
+
+[Active capture source (TEST271/411)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test271-oils-stable-charset/js/RICO_C64_IMPORT_FRAMES_TEST271.js) · [Original Oil's Well investigation](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test271-oils-stable-charset/README.md).
 
 ## 2. Runtime structure — where to begin reading
 
