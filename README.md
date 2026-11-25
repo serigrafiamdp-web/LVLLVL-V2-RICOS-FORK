@@ -1,10 +1,27 @@
 # LVLLVL RICO — Commodore 64 Graphics, Animation & Export Tools
 
-**Last updated: November 22, 2026** · Based on [James's LVLLVL](https://github.com/jaammees/lvllvl), extended and developed by **RICO**.
+**Last updated: November 24, 2026** · Based on [James's LVLLVL](https://github.com/jaammees/lvllvl), extended and developed by **RICO**.
 
 **[Launch LVLLVL RICO](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/)** · **[Explore the live code (gh-pages)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages)** · **[Full feature and module inventory](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/FEATURES_RICO_2026-11-17.md)**
 
 > **For developers:** GitHub displays this README from `main`, but the live editor and its active export engines are maintained on **`gh-pages`**. The `main` branch retains older code; its README is kept in sync to present the current features. Always use the online editor linked above when testing changes.
+
+## Código fuente completo y organización del MASTER
+
+**[ÍNDICE DE CÓDIGO FUENTE, RAMAS Y PROCEDENCIA](docs/CODIGO_FUENTE_Y_RAMAS.md)** — enlaces verificados a cada parte del proyecto; diferencia entre nuestros archivos y los del editor original de James.
+
+| Acceso | Para qué sirve |
+| --- | --- |
+| [Fuente base completa — main/src](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/main/src) | Código editable del LVLLVL original y fuentes RICO históricos |
+| [Código RICO activo — gh-pages/js](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages/js) | Extensiones del editor y bundle distribuido |
+| [Motores y pruebas — gh-pages/TEST](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages/TEST) | Código de exportación, scrolling, ECM y animaciones, incluidos módulos que **sí** están activos |
+| [TEST432 — motor unificado actual](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test431-unified-map-scroll/js/RICO_TEST431_UNIFIED_MAP_SCROLL.js) | Fuente JS/ASM que genera el scroll estándar en la versión publicada |
+| [Index activo: orden de scripts](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/index.html) | La referencia para saber qué módulos se cargan realmente |
+| [James — repositorio original](https://github.com/jaammees/lvllvl) | Proyecto *upstream* del que deriva nuestro fork, no dependencia necesaria para abrir nuestra web |
+
+**Estado 24/11/2026:** Nuestro fork contiene la base del código fuente; **main** es la rama principal de fuentes y **gh-pages** la distribución web vigente. Los 136 scripts locales que referencia la página existen en nuestro GitHub. TEST432 recibió PASS del usuario para la corrección de exportación; **la validación de todas las direcciones en VICE continúa pendiente**. No se debe fusionar main y gh-pages sin un proceso de consolidación y pruebas.
+
+
 
 ## RICO Features — New Tools and Improvements
 
