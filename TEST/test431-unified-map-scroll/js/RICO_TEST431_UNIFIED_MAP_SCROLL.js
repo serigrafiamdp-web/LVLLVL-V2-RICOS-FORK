@@ -178,10 +178,11 @@ function emitColors(out,d,dx,dy,label){
    if(!cells.length)continue;
    var lab=label+'_v'+(v<0?'n':v);
    if(v>=0&&v<25){
-    if(d.dy>0)out.push(' lda nextY',' cmp #'+B(25-v),
-      ' bcs '+lab+'_end');
-    else out.push(' lda nextY',' cmp #'+B(v+1),
-      ' bcs '+lab+'_end');
+    if(d.dy>0)out.push(' lda nextY',' cmp #'+B(25-v));
+    else out.push(' lda nextY',' cmp #'+B(v+1));
+    // Skip the entire row using JMP; an 8-bit relative branch cannot
+    // jump across 40 full-color 6502 writes.
+    out.push(' bcc '+lab+'_in',' jmp '+lab+'_end',lab+'_in');
    }
    for(var j=0;j<cells.length;j++){
     out.push(' ldy #'+B(cells[j].x),' lda #'+B(cells[j].color),
@@ -348,7 +349,7 @@ function build(d){
  out.push('test431_core_end','*=$3000');bytes(out,d.charset);
  out.push('*=$4000');bytes(out,d.chars);
  out.push('*=$4400');bytes(out,d.colors);
- out.push('*=$5000');
+ out.push('*=$4800');
  for(var i=0;i<directions.length;i++){
   var dx=directions[i][0],dy=directions[i][1],tag=i?'b':'f';
   emitScreen(out,d,0x0400,0x0800,dx,dy,'copy431_'+tag+'_800');
@@ -361,7 +362,7 @@ function build(d){
  }
  out.push('test431_speed_end');
  return{source:out.join('\n')+'\n',patches:colorCount,
-  estColor:Math.round(colorCount/directions.length)*10+1300,
+  estColor:Math.round(colorCount/directions.length)*(d.ping&&d.dy?10:9)+800,
   estChars:8400+(d.ping?440:0)};
 }
 function toPRG(self,doc){
@@ -376,7 +377,7 @@ function toPRG(self,doc){
  end=asm.labels&&asm.labels.test431_speed_end&&asm.labels.test431_speed_end.value;
  if(core&&core>=0x3000)throw Error('TEST431 core overlaps charset');
  if(end&&end>=0xd000)throw Error('TEST431 speedcode overlaps VIC I/O');
- if(result.start!==0x0801||result.end<=0x5000||result.end>=0xd000)
+ if(result.start!==0x0801||result.end<=0x4800||result.end>=0xd000)
   throw Error('TEST431 invalid PRG layout '+A(result.start)+'..'+A(result.end));
  var mem=asm.getMemory(),prg=new Uint8Array(2+result.end-result.start);
  prg[0]=result.start&255;prg[1]=(result.start>>8)&255;
