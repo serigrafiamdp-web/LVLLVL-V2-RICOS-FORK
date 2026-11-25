@@ -485,3 +485,76 @@
   };
   console.log('[TEST411] C64 PRG Capture appends frames and remaps new glyphs to unused shared tile slots.');
 })();
+
+/* TEST433 — Temporary discoverability alias for Rico's Frame Ripper.
+ * Reuses the existing Import > C64 Formats action; no capture changes.
+ */
+(function() {
+  'use strict';
+  if(typeof Editor==='undefined'||typeof UI==='undefined') return;
+  if(Editor.prototype.__ricoFrameRipperMenu433) return;
+  Editor.prototype.__ricoFrameRipperMenu433=true;
+  var alias='rico-frame-ripper', nativeId='import-c64formats';
+  var previousBuild=Editor.prototype.buildInterface;
+  var previousClick=Editor.prototype.menuClick;
+
+  function install(editor) {
+    var bar=editor&&editor.menuBar;
+    if(!bar||!bar.menus) return false;
+    for(var i=0;i<bar.menus.length;i++) {
+      var menu=bar.menus[i];
+      if(!menu||!menu.getItem||!menu.addItem) continue;
+      var original=menu.getItem(nativeId);
+      if(!original) continue;
+      if(menu.getItem(alias)) return true;
+      var item=menu.addItem({id:alias,label:"Rico's Frame Ripper...",visible:original.visible!==false});
+      var items=menu.getItems?menu.getItems():menu.menuItems;
+      if(items) {
+        var a=items.indexOf(item), b=items.indexOf(original);
+        if(a>=0&&b>=0&&a!==b+1) {
+          items.splice(a,1);
+          items.splice(items.indexOf(original)+1,0,item);
+        }
+      }
+      var origEl=document.getElementById(original.id);
+      var itemEl=document.getElementById(item.id);
+      if(origEl&&itemEl&&origEl.parentNode&&origEl.parentNode===itemEl.parentNode)
+        origEl.parentNode.insertBefore(itemEl,origEl.nextSibling);
+      if(typeof item.setVisible==='function') item.setVisible(original.visible!==false);
+      if(typeof original.setVisible==='function') {
+        var originalVisibility=original.setVisible;
+        original.setVisible=function(visible) {
+          var result=originalVisibility.apply(this,arguments);
+          if(typeof item.setVisible==='function') item.setVisible(visible);
+          return result;
+        };
+      }
+      return true;
+    }
+    return false;
+  }
+
+  Editor.prototype.buildInterface=function() {
+    var result=previousBuild.apply(this,arguments), editor=this;
+    function ready() {
+      if(install(editor)) return;
+      var tries=0;
+      var timer=setInterval(function() {
+        if(install(editor)||++tries>=20) clearInterval(timer);
+      },50);
+    }
+    if(UI.ready) ready();
+    else UI.on('ready',ready);
+    return result;
+  };
+
+  Editor.prototype.menuClick=function(menuItem) {
+    if(menuItem===alias) {
+      var args=Array.prototype.slice.call(arguments);
+      args[0]=nativeId;
+      return previousClick.apply(this,args);
+    }
+    return previousClick.apply(this,arguments);
+  };
+  window.RICO_TEST433_FRAME_RIPPER_MENU={install:install,alias:alias,original:nativeId};
+})();
