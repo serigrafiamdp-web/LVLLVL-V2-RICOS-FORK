@@ -1,5 +1,12 @@
 # Pruebas TEST y módulos activos de LVLLVL RICO
 
+## Código fuente y última exportación confirmada (24/11/2026)
+
+- **[Índice de fuentes propio, ramas y dependencia del LVLLVL original](../docs/CODIGO_FUENTE_Y_RAMAS.md).**
+- **TEST432:** corrección del ensamblador que mostraba números como 152; **PASS informado por el usuario para exportación sin popups**. [Fuente del motor unificado](test431-unified-map-scroll/js/RICO_TEST431_UNIFIED_MAP_SCROLL.js) · [pruebas y diagnóstico](test431-unified-map-scroll/README.md). La verificación VICE de todas las direcciones no está cerrada.
+- Los scripts de TEST427, TEST428 y TEST429 permanecen como archivos históricos, pero **no están cargados en la página principal**.
+
+
 **Actualizado: 22/11/2026 (Argentina)** · [Nuevas features RICO](../README.md) · [Editor habitual](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/) · [Progreso](../docs/PROGRESO_2026-11-16.md) · [Inventario de features](../docs/FEATURES_RICO_2026-11-17.md)
 
 ## PASS, regresiones y experimentos recientes
