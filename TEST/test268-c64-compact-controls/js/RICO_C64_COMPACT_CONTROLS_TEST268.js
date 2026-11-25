@@ -10,6 +10,14 @@
     return;
   }
 
+  // TEST434: compact general-purpose Frame Ripper, native framebuffer unchanged.
+  var key='html/textMode/importC64Formats.html';
+  if(typeof g_htmlCache!=='undefined'&&typeof g_htmlCache[key]==='string') {
+    g_htmlCache[key]=g_htmlCache[key].replace(
+      /Import C64 Formats <span[^>]*>[^<]*<\/span>/,
+      "Rico's Frame Ripper / C64 Formats");
+  }
+
   var css = document.createElement('style');
   css.id = 'rico-test268-style';
   css.textContent = [
@@ -27,6 +35,8 @@
     '#importC64FormatsPanel #importC64Settings>div:nth-of-type(2)>div{display:inline;margin-right:9px;}',
     '#importC64FormatsPanel #ricoTest268Footer .importC64Settings:not(#importC64Settings){width:100%;}',
     '#importC64FormatsPanel #importC64FormatsPreview{display:block!important;image-rendering:pixelated!important;max-width:100%!important;height:auto!important;}',
+    '#importC64FormatsPanel #ricoTest269Warp{display:none!important;}',
+    '#importC64FormatsPanel #ricoTest434Instructions{width:100%;color:#c5ccd4;font-size:12px;line-height:1.35;margin:3px 0;}',
     '@media(max-width:740px){#importC64FormatsPanel #importC64Settings>div:nth-of-type(2){display:block;margin-top:4px;}}'
   ].join('\n');
   document.head.appendChild(css);
@@ -64,21 +74,26 @@
     var dialog = UI('importC64FormatsDialog');
     if (!dialog || typeof dialog.setWidth !== 'function'
       || typeof dialog.setHeight !== 'function') return;
-    var w = Math.min(855, Math.max(300, (window.innerWidth || 1280) - 38));
-    var h = Math.min(850, Math.max(315, (window.innerHeight || 900) - 48));
+    var vw=window.innerWidth||1280, vh=window.innerHeight||900;
+    var oldW=Math.min(855,Math.max(300,vw-38));
+    var oldH=Math.min(850,Math.max(315,vh-48));
+    var w=Math.min(vw-16,Math.max(300,Math.round(oldW*0.75)));
+    var h=Math.min(vh-16,Math.max(315,Math.round(oldH*0.75)));
     dialog.setWidth(w);
     dialog.setHeight(h);
     var dialogElement = document.getElementById('importC64FormatsDialog');
     if (dialogElement) {
       dialog.left = Math.max(8, Math.floor(((window.innerWidth || 1280) - w) / 2));
       dialogElement.style.left = dialog.left + 'px';
+      dialog.top=Math.max(8,Math.floor((vh-h)/2));
+      dialogElement.style.top=dialog.top+'px';
     }
 
     var canvas = document.getElementById('importC64FormatsPreview');
     if (canvas) {
-      // Only enlarge the CSS display; leave the native C64 384x272
-      // framebuffer intact for c64Redraw() and the VIC decoder.
-      var cw = Math.max(220, Math.min(768, w - 52));
+      // TEST434: 75% of former visible canvas, never scale backing pixels.
+      var oldCW=Math.max(220,Math.min(768,oldW-52));
+      var cw=Math.max(1,Math.min(w-32,Math.round(oldCW*0.75)));
       canvas.style.setProperty('width', cw + 'px', 'important');
       canvas.style.setProperty('max-width', '100%', 'important');
       canvas.style.setProperty('height', 'auto', 'important');
@@ -107,7 +122,7 @@
   });
 
   window.RICO_TEST268_COMPACT_CONTROLS = {
-    version:'TEST268',relayout:compactLayout
+    version:'TEST434',relayout:compactLayout
   };
   console.log('[TEST268] Compact joystick bar below C64 preview; TEST267 kept intact.');
 })();

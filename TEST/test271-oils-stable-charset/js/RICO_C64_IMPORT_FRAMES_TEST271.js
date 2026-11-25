@@ -418,13 +418,13 @@
         multicolor:snap.multicolor,ecm:snap.ecm,bitmap:snap.bitmap
       };
       status('Frame ' + (target+1) + '/' + graphic.getFrameCount() +
-        ' capturada (' + this._ricoTest270History.captures +
-        ' capturas). '+(charsetPlan?
-          ('Charset: '+charsetPlan.added+' tiles escritos, '+charsetPlan.reused+
-           ' reutilizados. Captura en X'+destination.x+' Y'+destination.y+'. ')
-          :'')+'Warp y volvé a importar otro nivel.' +
-        (snap.sourceMode ? ' Fuente: '+snap.sourceMode+', nivel '+snap.level+'.' : '') +
-        (snap.bitmap ? ' Nota: VIC bitmap/raster activo; verificar el resultado.' : ''), false);
+        ' captured (' + this._ricoTest270History.captures +
+        ' captures). '+(charsetPlan?
+          ('Charset: '+charsetPlan.added+' tiles added, '+charsetPlan.reused+
+           ' reused. Capture at X'+destination.x+' Y'+destination.y+'. ')
+          :'')+'Run to another screen and capture again.' +
+        (snap.sourceMode ? ' Source: '+snap.sourceMode+', level '+snap.level+'.' : '') +
+        (snap.bitmap ? ' Note: VIC bitmap/raster active; verify the result.' : ''), false);
       return true;
     } catch(err) {
       status('Error durante importación: ' + (err.message || err), true);
@@ -446,7 +446,11 @@
     button.addEventListener('click',function(){instance.doImport();});
     var indicator=document.createElement('span');
     indicator.id='ricoTest270Status';
-    indicator.textContent='Capture cada nivel como frame. La ventana queda abierta.';
+    indicator.textContent='Ready to capture.';
+    var instructions=document.createElement('div');
+    instructions.id='ricoTest434Instructions';
+    instructions.textContent='Load a PRG, run to the desired screen, then click Capture → New Frame. Repeat to add more editable frames. The dialog stays open.';
+    footer.appendChild(instructions);
     widget.appendChild(button);
     widget.appendChild(indicator);
     footer.appendChild(widget);
