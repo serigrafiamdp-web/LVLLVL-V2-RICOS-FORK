@@ -36,3 +36,18 @@ Otros proyectos **siguen por sus exportadores anteriores**: ECM, Multicolor, Bit
 - Cadaver / Codebase64: https://codebase.c64.org/doku.php?id=base:rant4
 - Cadaver framework multidireccional: https://github.com/cadaver/c64gameframework
 - Raster y Color RAM: https://codebase64.net/doku.php?id=base:color_ram_double_buffer
+
+## TEST432 — Corrección de exportación (2026-11-24)
+
+**Síntoma confirmado por el usuario:** ventanas consecutivas de navegador con números como `152`, y exportación bloqueada en TEST431.
+
+**Causa precisa:** `src/js/assembler/assembler.js`, rutina `opcodeLine`, contiene `alert(value)` dentro del reconocimiento de direccionamiento indexado indirecto literal `STA ($98),Y`; `$98` se convierte en el número decimal 152. El motor TEST431 generaba más de mil operandos de este tipo. No es un error en el JSON ni en VICE.
+
+**Arreglo:** sustituir direcciones indirectas literales `($NN),Y` por aliases definidos en el propio programa `ZP431_NN=$NN`, usando `(ZP431_NN),Y`. El compilador real reconoce el alias como modo indirecto-Y y produce los **mismos bytes 6502**, sin los `alert()`. No se modifica el compilador global ni los otros modos.
+
+**Prueba con el ensamblador verdadero** `Assembler` de `src/js/assembler/assembler.js`:
+
+- 12/12 modos: Right/Left/Up/Down, Ping Pong cardinal, diagonales: `success=true`, **0 errores**, **0 alertas**, código por debajo de `$D000`.
+- Comparación binaria con una escena Ping Pong: antigua sintaxis **903 alertas**, nueva sintaxis **0 alertas**, **0 diferencias entre bytes**, idénticas direcciones de carga y final.
+- Exportación integral con `ToPRGAdv.prototype.createPRG` y el compilador real: **PRG de 44.737 bytes creado**, nombre `SCROLL_PRUEBA.prg`, encabezado BASIC de `SYS8192`, método de descarga invocado.
+- Página principal reactivada con caché `test432-real-asm-symbolic-zp-no-popups-a1`. **La ejecución en VICE y la velocidad real siguen pendientes de PASS**, y no se alteró el JSON.
