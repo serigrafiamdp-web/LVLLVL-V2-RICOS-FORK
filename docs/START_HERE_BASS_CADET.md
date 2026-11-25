@@ -33,11 +33,13 @@ Last checked: 2026-11-25. Documentation only; no runtime patch.
 
 **Caution:** AI-assisted is a development provenance disclosure, **not a maturity or quality label**. Some RICO modules have PASS; others are exploratory or work only under narrow conditions. A descriptive "TEST" filename does NOT prove the module is inactive.
 
+## LAST FEATURES — November 25, 2026
+
 ### Featured RICO capability — Rico's Frame Ripper
 
 **Live C64 PRG graphics and tileset capture into editable frames** · **User-confirmed working (2026-11-25).**
 
-**Access (TEST433):** Import → Rico's Frame Ripper... opens the existing C64 Formats dialog. Use **Capture → New Frame** inside it. The original C64 Formats menu entry is retained; this is a temporary discoverability alias. JS menu checks PASS; browser confirmation pending. TEST436 retains the dedicated Frame Ripper view and 75% emulator preview, increases dialog height to expose Capture controls, and places PRG/game/demo/PETSCII instructions above the file chooser. All native C64 import formats remain selectable; non-executable formats use the standard Import action. Both entries share one native dialog and emulator; ordinary C64 Formats retains its original-size layout. Dedicated PETSCII-only multi-PRG capture and automated capture are planned, not implemented in this UI update.
+**Access (TEST433–438):** Import → Rico's Frame Ripper... opens its dedicated capture view, sharing the native C64 Formats importer and emulator. Load a PRG, navigate to a character-based scene and click **Capture → New Frame** in the upper-right toolbar. The compact 75% preview, aligned capture controls and fitted dialog received maintainer browser PASS (TEST438). The original C64 Formats entry and all native file formats remain available. Dedicated PETSCII-only multi-PRG capture and automated capture remain planned.
 
 Run a C64 executable in the integrated emulator, navigate to the desired scene, and capture it directly into the editor as an editable character-based frame. Repeat without closing the import dialog to build a sequence from the running program. Unlike a screenshot-to-PETSCII converter, this reads the VIC-II screen codes, Color RAM, complete 2 KB character set and background/multicolor register values directly.
 

@@ -6,35 +6,13 @@
 
 > **For developers:** GitHub displays this README from `main`, but the live editor and its active export engines are maintained on **`gh-pages`**. The `main` branch retains older code; its README is kept in sync to present the current features. The two branches are not a unified reproducible build. Always use the online editor linked above when testing changes.
 
-## For Susanna / Bass Cadet — start here before reading source
-
-**This fork is two different code lineages. They are deliberately labeled and kept separate.**
-
-| Code lineage | What it contains | Where to read |
-| --- | --- | --- |
-| **JAMES — ORIGINAL LVLLVL (pre-RICO; no RICO AI modifications)** | Original editor, graphics engine, original C64 advanced exporter, 6502 assembler and build scripts; individual fork changes must be checked against upstream | [James upstream](https://github.com/jaammees/lvllvl) · [our main/src](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/main/src) · [base PRG exporter](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/main/src/js/textMode/c64export/toPrgAdvanced.js) |
-| **RICO — AI-ASSISTED FEATURES & EXPERIMENTS** | New features, animated charset banks, ECM, map/group scroll, Bitmap, PRG/SID experiments and successive TEST code. Some are PASS, some experimental, and some superseded | [live RICO modules](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages/js) · [active TEST modules](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages/TEST) |
-| **ARCHIVE — superseded RICO TESTs** | Removed from the production tree for clarity, **still fully preserved**, including code and original notes | [archived TEST index](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/HISTORIAL_TESTS_ARCHIVADOS.md) · [complete backup branch](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/archive/gh-pages-before-test-cleanup-2026-11-24) |
-
-**Suggested reading order for an old-school C64 coder:**
-
-1. **[START HERE — Bass Cadet's technical map](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/START_HERE_BASS_CADET.md):** authorship/provenance, entry points, C64 memory, function-wrapping and limitations.
-2. **[Exact runtime script load order (140 entries)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/ACTIVE_RUNTIME_MANIFEST.md):** what is **actually loaded**; order matters because late `createPRG` overrides capture earlier implementations.
-3. **[How we develop by numbered TESTs](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST_WORKFLOW.md):** baseline → isolated hypothesis → compile ASM → export PRG → VICE PAL → **PASS/FAIL** → keep/rollback/archive.
-4. **[Archived experiments and links to full source](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/HISTORIAL_TESTS_ARCHIVADOS.md):** no history destroyed. **ARCHIVED does not mean FAILED**.
-5. **[Current TEST432 scroll source](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test431-unified-map-scroll/js/RICO_TEST431_UNIFIED_MAP_SCROLL.js):** demonstrates generated 6510 ASM and a late `ToPRGAdv.prototype.createPRG` wrapper; user-reported PASS is scoped to the verified export case, **not every direction in VICE**.
-
-**How a RICO TEST is performed:** (1) keep the JSON untouched; (2) capture a known-good commit; (3) implement one small TEST; (4) check syntax, assembler, memory and color data; (5) export a PRG; (6) run it on VICE PAL; (7) record precise PASS/FAIL and next fix; (8) archive superseded variants. Every numbered TEST is **a research iteration, not a guarantee of stability**.
-
-**Cleanup audit:** [79 historical TEST groups archived, 241 files retired, 140/140 scripts preserved](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST_CLEANUP_AUDIT_2026-11-24.md). All original experiment sources remain accessible through the backup branch.
-
-**Do not “clean up” active `TEST/*.js` files by filename.** This web editor loads many from `gh-pages/index.html`, and the original James tree in `main` does not rebuild every live RICO modification by itself. Treat these as distinct build/runtime layers until a reviewed source integration exists.
+## LAST FEATURES — November 25, 2026
 
 ### Featured RICO capability — Rico's Frame Ripper
 
 **Live C64 PRG graphics and tileset capture into editable frames** · **User-confirmed working (2026-11-25).**
 
-**Access (TEST433):** Import → Rico's Frame Ripper... opens the existing C64 Formats dialog. Use **Capture → New Frame** inside it. The original C64 Formats menu entry is retained; this is a temporary discoverability alias. JS menu checks PASS; browser confirmation pending. TEST436 retains the dedicated Frame Ripper view and 75% emulator preview, increases dialog height to expose Capture controls, and places PRG/game/demo/PETSCII instructions above the file chooser. All native C64 import formats remain selectable; non-executable formats use the standard Import action. Both entries share one native dialog and emulator; ordinary C64 Formats retains its original-size layout. Dedicated PETSCII-only multi-PRG capture and automated capture are planned, not implemented in this UI update.
+**Access (TEST433–438):** Import → Rico's Frame Ripper... opens its dedicated capture view, sharing the native C64 Formats importer and emulator. Load a PRG, navigate to a character-based scene and click **Capture → New Frame** in the upper-right toolbar. The compact 75% preview, aligned capture controls and fitted dialog received maintainer browser PASS (TEST438). The original C64 Formats entry and all native file formats remain available. Dedicated PETSCII-only multi-PRG capture and automated capture remain planned.
 
 Run a C64 executable in the integrated emulator, navigate to the desired scene, and capture it directly into the editor as an editable character-based frame. Repeat without closing the import dialog to build a sequence from the running program. Unlike a screenshot-to-PETSCII converter, this reads the VIC-II screen codes, Color RAM, complete 2 KB character set and background/multicolor register values directly.
 
@@ -66,6 +44,30 @@ The preview character remains attached to the pointer while the actual writes ta
 
 **Distinctive feature:** live painting into a moving PETSCII/character map, with a stationary brush preview, inverse-mapped writes and held-button painting in one editor workflow. We have not identified an equivalent documented workflow in the independent PETSCII editors previously reviewed; this is not a claim of a proven worldwide first.
 
+## For Susanna / Bass Cadet — start here before reading source
+
+**This fork is two different code lineages. They are deliberately labeled and kept separate.**
+
+| Code lineage | What it contains | Where to read |
+| --- | --- | --- |
+| **JAMES — ORIGINAL LVLLVL (pre-RICO; no RICO AI modifications)** | Original editor, graphics engine, original C64 advanced exporter, 6502 assembler and build scripts; individual fork changes must be checked against upstream | [James upstream](https://github.com/jaammees/lvllvl) · [our main/src](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/main/src) · [base PRG exporter](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/main/src/js/textMode/c64export/toPrgAdvanced.js) |
+| **RICO — AI-ASSISTED FEATURES & EXPERIMENTS** | New features, animated charset banks, ECM, map/group scroll, Bitmap, PRG/SID experiments and successive TEST code. Some are PASS, some experimental, and some superseded | [live RICO modules](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages/js) · [active TEST modules](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages/TEST) |
+| **ARCHIVE — superseded RICO TESTs** | Removed from the production tree for clarity, **still fully preserved**, including code and original notes | [archived TEST index](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/HISTORIAL_TESTS_ARCHIVADOS.md) · [complete backup branch](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/archive/gh-pages-before-test-cleanup-2026-11-24) |
+
+**Suggested reading order for an old-school C64 coder:**
+
+1. **[START HERE — Bass Cadet's technical map](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/START_HERE_BASS_CADET.md):** authorship/provenance, entry points, C64 memory, function-wrapping and limitations.
+2. **[Exact runtime script load order (140 entries)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/ACTIVE_RUNTIME_MANIFEST.md):** what is **actually loaded**; order matters because late `createPRG` overrides capture earlier implementations.
+3. **[How we develop by numbered TESTs](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST_WORKFLOW.md):** baseline → isolated hypothesis → compile ASM → export PRG → VICE PAL → **PASS/FAIL** → keep/rollback/archive.
+4. **[Archived experiments and links to full source](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/HISTORIAL_TESTS_ARCHIVADOS.md):** no history destroyed. **ARCHIVED does not mean FAILED**.
+5. **[Current TEST432 scroll source](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test431-unified-map-scroll/js/RICO_TEST431_UNIFIED_MAP_SCROLL.js):** demonstrates generated 6510 ASM and a late `ToPRGAdv.prototype.createPRG` wrapper; user-reported PASS is scoped to the verified export case, **not every direction in VICE**.
+
+**How a RICO TEST is performed:** (1) keep the JSON untouched; (2) capture a known-good commit; (3) implement one small TEST; (4) check syntax, assembler, memory and color data; (5) export a PRG; (6) run it on VICE PAL; (7) record precise PASS/FAIL and next fix; (8) archive superseded variants. Every numbered TEST is **a research iteration, not a guarantee of stability**.
+
+**Cleanup audit:** [79 historical TEST groups archived, 241 files retired, 140/140 scripts preserved](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST_CLEANUP_AUDIT_2026-11-24.md). All original experiment sources remain accessible through the backup branch.
+
+**Do not “clean up” active `TEST/*.js` files by filename.** This web editor loads many from `gh-pages/index.html`, and the original James tree in `main` does not rebuild every live RICO modification by itself. Treat these as distinct build/runtime layers until a reviewed source integration exists.
+
 ## Complete source code and branch organization
 
 **[SOURCE CODE, BRANCHES AND PROVENANCE INDEX](docs/CODIGO_FUENTE_Y_RAMAS.md)** — verified source links; separates the original James editor from later RICO code.
@@ -91,6 +93,7 @@ The preview character remains attached to the pointer while the actual writes ta
 - **Shifted BANK 2:** initialize the second bank with the C64 Shifted character set, then customize it without replacing BANK 1.
 - **Rico's Remix Tileset:** replace and mix characters between banks, including **C64, Swedish and Japanese** character sets and their Shifted variants.
 - **Remix Double Height:** split an **8×16** character into two C64 8×8 characters. **Remix 16×16:** split a design into four 8×8 characters.
+- **[Rico's Frame Ripper](#featured-rico-capability--ricos-frame-ripper):** capture editable graphics, tilesets and successive frames from a running C64 PRG in the integrated emulator. TEST438 browser PASS (2026-11-25).
 - **Local Tileset Library:** save, import and reuse custom tilesets in the browser.
 - **Edit Group Chars:** edit several characters as a single canvas; select, copy and paste multi-character blocks.
 - **Improved C64 Palettes:** Colodore, Pepto and VICE, with all **16 color indices** read correctly and palette selection preserved. A C64-only palette selector keeps the interface focused.
@@ -113,6 +116,7 @@ The preview character remains attached to the pointer while the actual writes ta
 - **Window Dimensions:** define the visible viewport independently of the full map size.
 - **Scroll Area:** select the source region to scroll, independently of the Window and the full artwork.
 - **Four-sided Dimensions controls:** extend or adjust Left, Right, Top and Bottom without restricting a project to a single C64 screen.
+- **[Rico's PETSCII Lathe](#featured-rico-capability--ricos-petscii-lathe):** paint directly on a moving map; hold the left mouse button to continuously paint passing cells, even with the mouse stationary. No separate button. TEST441 browser PASS (2026-11-25).
 - **Per-frame configurations**, previews and viewport guides for maps larger than the visible area.
 
 ### 4. Multicolor, Bitmap & Music
@@ -144,6 +148,7 @@ The preview character remains attached to the pointer while the actual writes ta
 | Improvement | Observed result / What to test |
 |---|---|
 | **Rico's Frame Ripper** | **User-confirmed:** recover editable graphics and tilesets from a running C64 PRG, capture successive scenes, and preserve previous frames using shared glyph remapping. [Source](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test271-oils-stable-charset/js/RICO_C64_IMPORT_FRAMES_TEST271.js). |
+| **Rico's PETSCII Lathe** | **User PASS (TEST441):** live painting on a moving map, fixed pencil preview and continuous held-button painting. [Details](#featured-rico-capability--ricos-petscii-lathe). |
 | **C64 Palettes** | Correct 16-color handling for Colodore/Pepto/VICE and a dedicated C64 selector; confirmed in the editor. |
 | **Editor stability** | Startup workspace flicker fixed and confirmed by the user. |
 | **EBCM Export** | Restored Extended mode and background colors in LILCHEB; confirmed for that project. |
@@ -157,7 +162,8 @@ The preview character remains attached to the pointer while the actual writes ta
 
 | Feature | Suggested steps | Expected behavior |
 |---|---|---|
-| **Rico's Frame Ripper** | Import → C64 Formats, load a compatible PRG, run to a character-based screen, click **Capture → New Frame**, then repeat for another scene. | Editable screen and tileset data are recovered; previous frames remain intact when subsequent glyphs fit the shared charset and layer mode. |
+| **Rico's Frame Ripper** | Import → Rico's Frame Ripper..., load a compatible PRG, run to a character-based screen, click **Capture → New Frame**, then repeat for another scene. | Editable screen and tileset data are recovered; previous frames remain intact when subsequent glyphs fit the shared charset and layer mode. |
+| **Rico's PETSCII Lathe** | Enable Map Scroll, select a character and hold the left mouse button over the moving map. Keep the mouse still or move it to shape a pattern. | The pencil stays fixed, cells passing beneath it are painted continuously, and releasing the button stops the stroke. |
 | **Dual BANK & Remix** | Open a C64 project, switch between BANK 1 and BANK 2, and try Remix Tileset with a Shifted, Swedish or Japanese charset. | Edits affect the selected bank; BANK 1 stays intact when editing BANK 2. |
 | **Double Height / 16×16** | Use Remix to load a double-height character or 16×16 tile module into the charset. | The result consists of two or four C64 8×8 characters. |
 | **Group Animate** | Select several tiles, configure a group animation and preview it. | Group motion, timing and effects remain coherent across the selected characters. |
