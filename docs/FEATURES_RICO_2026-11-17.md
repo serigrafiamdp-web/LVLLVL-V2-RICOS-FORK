@@ -4,11 +4,13 @@
 
 [Public editor](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/) · [Actual runtime manifest](ACTIVE_RUNTIME_MANIFEST.md). The original 17 November snapshot counted 133 script tags and 120 RICO/SCUMM extensions/tests; the 24 November manifest lists 140 tags (127 RICO, 9 upstream-derived, 4 external). Availability is not a guarantee that every combination exports a working PRG. PASS remains case-specific.
 
+## LAST FEATURES — November 25, 2026
+
 ### Featured RICO capability — Rico's Frame Ripper
 
 **Live C64 PRG graphics and tileset capture into editable frames** · **User-confirmed working (2026-11-25).**
 
-**Access (TEST433):** Import → Rico's Frame Ripper... opens the existing C64 Formats dialog. Use **Capture → New Frame** inside it. The original C64 Formats menu entry is retained; this is a temporary discoverability alias. JS menu checks PASS; browser confirmation pending. TEST436 retains the dedicated Frame Ripper view and 75% emulator preview, increases dialog height to expose Capture controls, and places PRG/game/demo/PETSCII instructions above the file chooser. All native C64 import formats remain selectable; non-executable formats use the standard Import action. Both entries share one native dialog and emulator; ordinary C64 Formats retains its original-size layout. Dedicated PETSCII-only multi-PRG capture and automated capture are planned, not implemented in this UI update.
+**Access (TEST433–438):** Import → Rico's Frame Ripper... opens its dedicated capture view, sharing the native C64 Formats importer and emulator. Load a PRG, navigate to a character-based scene and click **Capture → New Frame** in the upper-right toolbar. The compact 75% preview, aligned capture controls and fitted dialog received maintainer browser PASS (TEST438). The original C64 Formats entry and all native file formats remain available. Dedicated PETSCII-only multi-PRG capture and automated capture remain planned.
 
 Run a C64 executable in the integrated emulator, navigate to the desired scene, and capture it directly into the editor as an editable character-based frame. Repeat without closing the import dialog to build a sequence from the running program. Unlike a screenshot-to-PETSCII converter, this reads the VIC-II screen codes, Color RAM, complete 2 KB character set and background/multicolor register values directly.
 
@@ -50,6 +52,7 @@ The preview character remains attached to the pointer while the actual writes ta
 | Remix Tileset: standard C64, Swedish and Japanese fonts and Shifted variants | `RICO_REMIX_TILESET_TEST14`; editor selection/import |
 | Remix Double Height 8×16 → two C64 8×8 characters | `RICO_REMIX_DOUBLE_HEIGHT_TEST30`; 128 pairs per bank |
 | Remix 16×16 → four C64 8×8 characters | `RICO_REMIX_16X16_TEST31`; 64 modules per bank |
+| **[Rico's Frame Ripper](#featured-rico-capability--ricos-frame-ripper)** | TEST271/411 and TEST433–438; capture editable graphics, tilesets and multiple frames from running PRGs. Maintainer browser PASS. |
 | Local tileset library, personal font load/save | `RICO_LOCAL_TILESET_LIBRARY_TEST32`; browser local storage |
 | Multi-character block copy/paste | `RICO_MULTI_CHAR_CLIPBOARD_TEST174` |
 | Edit Group Chars and multi-tile animation | `RICO_EDIT_GROUP_CHARS_TEST28`, `RICO_GROUP_ANIMATE_TEST34` |
@@ -64,7 +67,7 @@ The preview character remains attached to the pointer while the actual writes ta
 | Group Animate, movement and ping-pong modes | `RICO_GROUP_ANIMATE_TEST34`; editor and dedicated engines |
 | Group speed in ticks/pixels, up to 8 pixels on supporting scroll routes | `RICO_GROUP_ANIMATE_TEST34`; do not generalize across engines |
 | Map in eight directions (4 cardinal, 4 diagonal) | `RICO_MAP_SCROLL_PREVIEW_SCROLL_AREA_TEST79` |
-| **Rico's PETSCII Lathe** | TEST439–441; draw on a moving Map Scroll, including continuous painting with held left button; maintainer browser PASS. No dedicated control. |
+| **[Rico's PETSCII Lathe](#featured-rico-capability--ricos-petscii-lathe)** | TEST439–441; draw on a moving Map Scroll, including continuous painting with held left button; maintainer browser PASS. No dedicated control. |
 | Ping Pong Left/Right/Up/Down | Map Scroll dialog; export depends on route |
 | Move Out / Move In, four cardinal directions | Map Scroll dialog; UI availability does not prove PRG support |
 | Pixels/Step 1–8 and Ticks/Step | `RICO_MAP_SCROLL_PREVIEW_SCROLL_AREA_TEST79` |
