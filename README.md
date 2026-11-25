@@ -6,6 +6,28 @@
 
 > **For developers:** GitHub displays this README from `main`, but the live editor and its active export engines are maintained on **`gh-pages`**. The `main` branch retains older code; its README is kept in sync to present the current features. Always use the online editor linked above when testing changes.
 
+## For Susanna / Bass Cadet — start here before reading source
+
+**This fork is two different code lineages. They are deliberately labeled and kept separate.**
+
+| Code lineage | What it contains | Where to read |
+| --- | --- | --- |
+| **JAMES — ORIGINAL LVLLVL (pre-RICO; no RICO AI modifications)** | Original editor, graphics engine, original C64 advanced exporter, 6502 assembler and build scripts; individual fork changes must be checked against upstream | [James upstream](https://github.com/jaammees/lvllvl) · [our main/src](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/main/src) · [base PRG exporter](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/main/src/js/textMode/c64export/toPrgAdvanced.js) |
+| **RICO — AI-ASSISTED FEATURES & EXPERIMENTS** | New features, animated charset banks, ECM, map/group scroll, Bitmap, PRG/SID experiments and successive TEST code. Some are PASS, some experimental, and some superseded | [live RICO modules](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages/js) · [active TEST modules](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages/TEST) |
+| **ARCHIVE — superseded RICO TESTs** | Removed from the production tree for clarity, **still fully preserved**, including code and original notes | [archived TEST index](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/HISTORIAL_TESTS_ARCHIVADOS.md) · [complete backup branch](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/archive/gh-pages-before-test-cleanup-2026-11-24) |
+
+**Suggested reading order for an old-school C64 coder:**
+
+1. **[START HERE — Bass Cadet's technical map](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/START_HERE_BASS_CADET.md):** authorship/provenance, entry points, C64 memory, function-wrapping and limitations.
+2. **[Exact runtime script load order (140 entries)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/ACTIVE_RUNTIME_MANIFEST.md):** what is **actually loaded**; order matters because late \`createPRG\` overrides capture earlier implementations.
+3. **[How we develop by numbered TESTs](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST_WORKFLOW.md):** baseline → isolated hypothesis → compile ASM → export PRG → VICE PAL → **PASS/FAIL** → keep/rollback/archive.
+4. **[Archived experiments and links to full source](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/HISTORIAL_TESTS_ARCHIVADOS.md):** no history destroyed. **ARCHIVED does not mean FAILED**.
+5. **[Current TEST432 scroll source](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test431-unified-map-scroll/js/RICO_TEST431_UNIFIED_MAP_SCROLL.js):** demonstrates generated 6510 ASM and a late \`ToPRGAdv.prototype.createPRG\` wrapper; user-reported PASS is scoped to the verified export case, **not every direction in VICE**.
+
+**How a RICO TEST is performed:** (1) keep the JSON untouched; (2) capture a known-good commit; (3) implement one small TEST; (4) check syntax, assembler, memory and color data; (5) export a PRG; (6) run it on VICE PAL; (7) record precise PASS/FAIL and next fix; (8) archive superseded variants. Every numbered TEST is **a research iteration, not a guarantee of stability**.
+
+**Do not “clean up” active \`TEST/*.js\` files by filename.** This web editor loads many from \`gh-pages/index.html\`, and the original James tree in \`main\` does not rebuild every live RICO modification by itself. Treat these as distinct build/runtime layers until a reviewed source integration exists.
+
 ## Código fuente completo y organización del MASTER
 
 **[ÍNDICE DE CÓDIGO FUENTE, RAMAS Y PROCEDENCIA](docs/CODIGO_FUENTE_Y_RAMAS.md)** — enlaces verificados a cada parte del proyecto; diferencia entre nuestros archivos y los del editor original de James.
