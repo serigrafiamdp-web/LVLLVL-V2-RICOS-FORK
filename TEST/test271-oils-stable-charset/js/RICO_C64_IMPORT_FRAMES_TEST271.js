@@ -89,7 +89,11 @@
     '#ricoTest270Button{padding:4px 9px;border:1px solid #65895e;',
     'border-radius:3px;background:#345931;color:white;cursor:pointer;font:12px system-ui;}',
     '#ricoTest270Button:hover{background:#467942;}',
-    '#ricoTest270Status{font-size:11px;max-width:360px;color:#adbac6;}'
+    '#ricoTest270Status{font-size:11px;max-width:360px;color:#adbac6;}',
+    '#importC64FormatsDialog[data-rico-import-view="ripper"] #importC64FormatsForm{display:flex;align-items:center;flex-wrap:wrap;gap:6px;}',
+    '#importC64FormatsDialog[data-rico-import-view="ripper"] #importC64FormatsForm label{width:auto!important;white-space:nowrap;}',
+    '#importC64FormatsDialog[data-rico-import-view="ripper"] #ricoTest270Button{margin-left:auto;white-space:nowrap;}',
+    '#importC64FormatsDialog[data-rico-import-view="ripper"] #ricoTest270Capture{padding-left:0;border-left:0;}'
   ].join('');
   document.head.appendChild(css);
 
@@ -625,6 +629,18 @@
     if(fileLabel) {
       if(!fileLabel._ricoOriginalLabel436) fileLabel._ricoOriginalLabel436=fileLabel.textContent;
       fileLabel.textContent=ripper?'Load PRG / C64 File:':fileLabel._ricoOriginalLabel436;
+    }
+    // TEST437: move the original button, not a clone, so its capture handler
+    // stays intact. Restore its original position in the conventional view.
+    var captureButton=document.getElementById('ricoTest270Button');
+    var captureWidget=document.getElementById('ricoTest270Capture');
+    var fileForm=document.getElementById('importC64FormatsForm');
+    if(captureButton&&captureWidget&&fileForm) {
+      if(ripper) {
+        if(captureButton.parentNode!==fileForm) fileForm.appendChild(captureButton);
+      } else if(captureButton.parentNode!==captureWidget) {
+        captureWidget.insertBefore(captureButton,captureWidget.firstChild);
+      }
     }
     var state=document.getElementById('ricoTest270Status');
     if(state) {state.textContent='Ready to capture.';state.style.color='';}
