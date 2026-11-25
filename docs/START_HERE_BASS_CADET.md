@@ -47,6 +47,28 @@ This is a distinctive graphics-recovery and animation-authoring workflow, not me
 
 [Active capture source (TEST271/411)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test271-oils-stable-charset/js/RICO_C64_IMPORT_FRAMES_TEST271.js) · [Original Oil's Well investigation](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test271-oils-stable-charset/README.md).
 
+### Featured RICO capability — Rico's PETSCII Lathe
+
+**Live character painting on a moving map** · **TEST439–441 · Maintainer browser PASS (2026-11-25).**
+
+Like a lathe bringing material past a stationary tool, the running Map Scroll brings editable character cells past the pencil. Select a character and colors, enable Map Scroll for the current frame, and paint directly in the moving preview. Hold the left mouse button without moving the pointer to paint successive cells as they pass beneath it; move the pointer to shape a pattern across the moving surface. Release to stop. **There is no separate button, menu entry or activation switch:** the ordinary pencil (or block brush) becomes the Lathe automatically when drawing on an active Map Scroll.
+
+The preview character remains attached to the pointer while the actual writes target the underlying source map. This makes live stripes, repeating motifs, flowing patterns and interactive drawing in motion possible, without stopping playback. The resulting cells are normal editable project data, not a transient visual effect or a new PRG export mode. Continuous painting uses the existing native stroke/Undo entry; it is not a separate undo step for every scroll update.
+
+**Required implementation changes:**
+
+| Iteration | Technical change |
+| --- | --- |
+| [TEST439 — stationary pencil overlay](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST439_FIXED_PENCIL_MAP_SCROLL.md) | Prevent the native cursor from entering the offscreen scrolling map surface; draw it after compositing, clipped to the viewport. Both regular and large-map renderers use this separation. |
+| [TEST440 — inverse scroll hit test](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST440_SCROLL_DRAW_HIT_TEST.md) | Record the last composited transform (source placement, scale, Scroll Area, Window and wrap flags); map the pointer back to the actual source cell via `xyToCell`. Keep the overlay stationary independently of source coordinates. Guard against accidental long lines across wrap seams. |
+| [TEST441 — held-button painting](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST441_HOLD_TO_PAINT_MAP_SCROLL.md) | Extend the existing preview pump to sample the moving map while the physical left mouse button is held. Reuse native `toolMove` inside the existing stroke, paint only when the underlying cell changes, and stop on release or cancellation. |
+
+**Active source:** [TEST79/439–441 — preview, inverse hit test and held painting](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/js/RICO_MAP_SCROLL_PREVIEW_SCROLL_AREA_TEST79.js) · [TEST83/439–440 — large-map transform](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/js/RICO_LARGE_MAP_VIEWPORT_SOURCE_TEST83.js) · [Runtime load order](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/index.html).
+
+**Scope:** the continuous held-button behavior applies to the pencil and block brush; paused scroll does not generate automatic strokes. Empty non-wrapping areas are not writable, and drawing remains character-cell based. The existing scroll timing, project geometry and PRG exporters were not changed. Ordinary editing with Map Scroll disabled is unchanged. Maintainer PASS confirms the interactive workflow; mocked checks cover additional directions and edge cases, not exhaustive browser testing.
+
+**Distinctive feature:** live painting into a moving PETSCII/character map, with a stationary brush preview, inverse-mapped writes and held-button painting in one editor workflow. We have not identified an equivalent documented workflow in the independent PETSCII editors previously reviewed; this is not a claim of a proven worldwide first.
+
 ## 2. Runtime structure — where to begin reading
 
 The published site is **not currently built by running main/build.php alone**. The original editor sources are built into \`js/main.js\`; the live HTML then loads additional JS patches in order.
