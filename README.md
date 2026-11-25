@@ -26,6 +26,8 @@
 
 **How a RICO TEST is performed:** (1) keep the JSON untouched; (2) capture a known-good commit; (3) implement one small TEST; (4) check syntax, assembler, memory and color data; (5) export a PRG; (6) run it on VICE PAL; (7) record precise PASS/FAIL and next fix; (8) archive superseded variants. Every numbered TEST is **a research iteration, not a guarantee of stability**.
 
+**Cleanup audit:** [79 historical TEST groups archived, 241 files retired, 140/140 scripts preserved](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST_CLEANUP_AUDIT_2026-11-24.md). All original experiment sources remain accessible through the backup branch.
+
 **Do not “clean up” active \`TEST/*.js\` files by filename.** This web editor loads many from \`gh-pages/index.html\`, and the original James tree in \`main\` does not rebuild every live RICO modification by itself. Treat these as distinct build/runtime layers until a reviewed source integration exists.
 
 ## Código fuente completo y organización del MASTER
