@@ -30,9 +30,11 @@
 
 **Do not “clean up” active `TEST/*.js` files by filename.** This web editor loads many from `gh-pages/index.html`, and the original James tree in `main` does not rebuild every live RICO modification by itself. Treat these as distinct build/runtime layers until a reviewed source integration exists.
 
-### Featured RICO capability — Live C64 PRG capture into editable frames
+### Featured RICO capability — Rico's Frame Ripper
 
-**Import → C64 Formats → Capture → New Frame** · **User-confirmed working with PRG graphics and tilesets (2026-11-25).**
+**Live C64 PRG graphics and tileset capture into editable frames** · **User-confirmed working (2026-11-25).**
+
+**Access:** Import → C64 Formats → Capture → New Frame.
 
 Run a C64 executable in the integrated emulator, navigate to the desired scene, and capture it directly into the editor as an editable character-based frame. Repeat without closing the import dialog to build a sequence from the running program. Unlike a screenshot-to-PETSCII converter, this reads the VIC-II screen codes, Color RAM, complete 2 KB character set and background/multicolor register values directly.
 
@@ -119,7 +121,7 @@ This is a distinctive graphics-recovery and animation-authoring workflow, not me
 
 | Improvement | Observed result / What to test |
 |---|---|
-| **Live PRG Capture → New Frame** | **User-confirmed:** recover editable graphics and tilesets from a running C64 PRG, capture successive scenes, and preserve previous frames using shared glyph remapping. [Source](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test271-oils-stable-charset/js/RICO_C64_IMPORT_FRAMES_TEST271.js). |
+| **Rico's Frame Ripper** | **User-confirmed:** recover editable graphics and tilesets from a running C64 PRG, capture successive scenes, and preserve previous frames using shared glyph remapping. [Source](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test271-oils-stable-charset/js/RICO_C64_IMPORT_FRAMES_TEST271.js). |
 | **C64 Palettes** | Correct 16-color handling for Colodore/Pepto/VICE and a dedicated C64 selector; confirmed in the editor. |
 | **Editor stability** | Startup workspace flicker fixed and confirmed by the user. |
 | **EBCM Export** | Restored Extended mode and background colors in LILCHEB; confirmed for that project. |
@@ -133,7 +135,7 @@ This is a distinctive graphics-recovery and animation-authoring workflow, not me
 
 | Feature | Suggested steps | Expected behavior |
 |---|---|---|
-| **Live PRG Capture** | Import → C64 Formats, load a compatible PRG, run to a character-based screen, click **Capture → New Frame**, then repeat for another scene. | Editable screen and tileset data are recovered; previous frames remain intact when subsequent glyphs fit the shared charset and layer mode. |
+| **Rico's Frame Ripper** | Import → C64 Formats, load a compatible PRG, run to a character-based screen, click **Capture → New Frame**, then repeat for another scene. | Editable screen and tileset data are recovered; previous frames remain intact when subsequent glyphs fit the shared charset and layer mode. |
 | **Dual BANK & Remix** | Open a C64 project, switch between BANK 1 and BANK 2, and try Remix Tileset with a Shifted, Swedish or Japanese charset. | Edits affect the selected bank; BANK 1 stays intact when editing BANK 2. |
 | **Double Height / 16×16** | Use Remix to load a double-height character or 16×16 tile module into the charset. | The result consists of two or four C64 8×8 characters. |
 | **Group Animate** | Select several tiles, configure a group animation and preview it. | Group motion, timing and effects remain coherent across the selected characters. |

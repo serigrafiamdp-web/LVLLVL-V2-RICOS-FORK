@@ -33,9 +33,11 @@ Last checked: 2026-11-25. Documentation only; no runtime patch.
 
 **Caution:** AI-assisted is a development provenance disclosure, **not a maturity or quality label**. Some RICO modules have PASS; others are exploratory or work only under narrow conditions. A descriptive "TEST" filename does NOT prove the module is inactive.
 
-### Featured RICO capability — Live C64 PRG capture into editable frames
+### Featured RICO capability — Rico's Frame Ripper
 
-**Import → C64 Formats → Capture → New Frame** · **User-confirmed working with PRG graphics and tilesets (2026-11-25).**
+**Live C64 PRG graphics and tileset capture into editable frames** · **User-confirmed working (2026-11-25).**
+
+**Access:** Import → C64 Formats → Capture → New Frame.
 
 Run a C64 executable in the integrated emulator, navigate to the desired scene, and capture it directly into the editor as an editable character-based frame. Repeat without closing the import dialog to build a sequence from the running program. Unlike a screenshot-to-PETSCII converter, this reads the VIC-II screen codes, Color RAM, complete 2 KB character set and background/multicolor register values directly.
 

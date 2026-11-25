@@ -4,9 +4,11 @@
 
 [Public editor](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/) · [Actual runtime manifest](ACTIVE_RUNTIME_MANIFEST.md). The original 17 November snapshot counted 133 script tags and 120 RICO/SCUMM extensions/tests; the 24 November manifest lists 140 tags (127 RICO, 9 upstream-derived, 4 external). Availability is not a guarantee that every combination exports a working PRG. PASS remains case-specific.
 
-### Featured RICO capability — Live C64 PRG capture into editable frames
+### Featured RICO capability — Rico's Frame Ripper
 
-**Import → C64 Formats → Capture → New Frame** · **User-confirmed working with PRG graphics and tilesets (2026-11-25).**
+**Live C64 PRG graphics and tileset capture into editable frames** · **User-confirmed working (2026-11-25).**
+
+**Access:** Import → C64 Formats → Capture → New Frame.
 
 Run a C64 executable in the integrated emulator, navigate to the desired scene, and capture it directly into the editor as an editable character-based frame. Repeat without closing the import dialog to build a sequence from the running program. Unlike a screenshot-to-PETSCII converter, this reads the VIC-II screen codes, Color RAM, complete 2 KB character set and background/multicolor register values directly.
 
