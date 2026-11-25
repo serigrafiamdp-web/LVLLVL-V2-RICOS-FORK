@@ -97,6 +97,74 @@ function drawSource439(g,render,inner,outer){
   finally{if(own)view.drawCursor=native;else delete view.drawCursor;}
   return deferred?{view:view,native:native}:null;
 }
+/* TEST440 — hit-test against the exact last composited scroll image. */
+function recordScroll440(g,outer,m){
+  var view=g.editor&&g.editor.gridView2d;
+  if(!view||outer.context!==view.backBufferContext||outer.canvas!==view.backBufferCanvas||outer.graphicOnly)return;
+  m.graphic=g;m.frame=g.getCurrentFrame();m.layer=g.editor.layers.getSelectedLayerObject();
+  view.__rico440ScrollHit=m;
+}
+function activeHit440(view){
+  var m=view.__rico440ScrollHit,g=view.editor&&view.editor.graphic;
+  if(!m||m.graphic!==g||m.frame!==g.getCurrentFrame()||m.layer!==view.editor.layers.getSelectedLayerObject()||
+      m.scale!==view.displayScale||!getCfg(g,m.frame).type)return null;
+  return m;
+}
+function pencilTool440(view){
+  var t=view.editor&&view.editor.tools&&view.editor.tools.drawTools;
+  return t&&(t.tool==='pen'||t.tool==='block'||t.tool==='erase'||t.tool==='eyedropper');
+}
+function sourceAxis440(pixel,origin,size,wrap){
+  var d=pixel-origin;
+  if(wrap){
+    // Match the actual three copies rendered by TEST79/83, not infinite tiling.
+    if(d< -size||d>=2*size)return null;
+    d=((d%size)+size)%size;
+  }
+  return d>=0&&d<size?d:null;
+}
+function cellAt440(m,x,y){
+  if(x<m.clipX||y<m.clipY||x>=m.clipX+m.clipW||y>=m.clipY+m.clipH)return false;
+  var u=sourceAxis440(x,m.drawX,m.surfaceW,m.wrapX);
+  var v=sourceAxis440(y,m.drawY,m.surfaceH,m.wrapY);
+  if(u===null||v===null)return false;
+  var px=m.areaX+u*m.areaW/m.surfaceW,py=m.areaY+v*m.areaH/m.surfaceH;
+  var cx=Math.floor(px/m.cellW),cy=Math.floor(py/m.cellH);
+  if(cx<0||cy<0||cx>=m.cols||cy>=m.rows)return false;
+  return {x:cx,y:cy,z:0,pixelX:Math.floor(px-cx*m.cellW),pixelY:Math.floor(py-cy*m.cellH)};
+}
+if(typeof GridView2d!=='undefined'){
+  var nativeXY440=GridView2d.prototype.xyToCell;
+  GridView2d.prototype.xyToCell=function(x,y,getPixel){
+    var m=activeHit440(this);
+    if(!m||!pencilTool440(this)){
+      this.__rico440Pointer=null;
+      return nativeXY440.apply(this,arguments);
+    }
+    this.__rico440Pointer={x:x,y:y};
+    var cell=cellAt440(m,x,y);
+    if(!cell)return false;
+    var f=this.foundCell||(this.foundCell={});
+    f.x=cell.x;f.y=cell.y;f.z=0;
+    if(getPixel){f.pixelX=cell.pixelX;f.pixelY=cell.pixelY;}
+    return f;
+  };
+  // Do not connect opposite map edges with an accidental long line when
+  // the running scroll wraps during a continuous pencil stroke.
+  var nativeLine440=GridView2d.prototype.drawLineWithCursor;
+  GridView2d.prototype.drawLineWithCursor=function(fx,fy,tx,ty,z){
+    var m=activeHit440(this),p=this.__rico440Pointer;
+    if(m&&p&&pencilTool440(this)&&isFinite(fx)&&isFinite(fy)&&isFinite(tx)&&isFinite(ty)&&
+       ((m.wrapX&&Math.abs(tx-fx)>m.areaW/m.cellW/2)||(m.wrapY&&Math.abs(ty-fy)>m.areaH/m.cellH/2))){
+      var ed=this.editor,grid=ed.grid.grid2d;
+      grid.setCursor(tx,ty,0,ed.currentTile.color,ed.currentTile.bgColor);
+      grid.setCursorEnabled(true);grid.setCursorCells({update:false});
+      this.draw();return;
+    }
+    return nativeLine440.apply(this,arguments);
+  };
+}
+
 function drawFixedCursor439(g,deferred,outer,x,y,w,h){
   if(!deferred||!(w>0)||!(h>0))return;
   var view=deferred.view,ctx=outer.context,sc=outer.scale===undefined?1:outer.scale;
@@ -106,6 +174,18 @@ function drawFixedCursor439(g,deferred,outer,x,y,w,h){
   // Use full layer metrics even when TEST83 exposes a smaller camera height.
   var originX=Math.floor(view.width/2-layer.getWidth()*sc/2-view.camera.position.x*sc);
   var originY=Math.floor(view.height/2-layer.getHeight()*sc/2+view.camera.position.y*sc);
+  // Native cursor now stores a SOURCE cell. Keep its preview attached to
+  // the stationary mouse grid by translating only the overlay origin.
+  var m=activeHit440(view),p=view.__rico440Pointer;
+  if(m&&p&&pencilTool440(view)){
+    if(!cellAt440(m,p.x,p.y))return;
+    var pos=g.editor.grid.grid2d.cursor.position;
+    var cw=layer.getCellWidth()*sc,ch=layer.getCellHeight()*sc;
+    if(cw>0&&ch>0){
+      originX+= (Math.floor((p.x-originX)/cw)-pos.x)*cw;
+      originY+= (Math.floor((p.y-originY)/ch)-pos.y)*ch;
+    }
+  }
   ctx.save();
   try{
     ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
@@ -113,7 +193,7 @@ function drawFixedCursor439(g,deferred,outer,x,y,w,h){
     deferred.native.call(view,{context:ctx,offsetX:originX,offsetY:originY,scale:sc});
   }finally{ctx.restore();}
 }
-window.RICO_TEST439_FIXED_PENCIL={drawSource:drawSource439,drawOverlay:drawFixedCursor439};
+window.RICO_TEST439_FIXED_PENCIL={drawSource:drawSource439,drawOverlay:drawFixedCursor439,recordHit:recordScroll440,cellAt:cellAt440};
 
 var oldDraw=Graphic.prototype.drawFrame;
 Graphic.prototype.drawFrame=function(a){
@@ -198,6 +278,9 @@ Graphic.prototype.drawFrame=function(a){
   if(/^diag-/.test(cfg.type)&&cfg.diagonalEdgeMask){
     insetX439=Math.min(8*sc,clipW/3);insetY439=Math.min(4*sc,clipH/3);
   }
+  recordScroll440(this,a,{clipX:clipX+insetX439,clipY:clipY+insetY439,clipW:clipW-2*insetX439,clipH:clipH-2*insetY439,
+    drawX:areaOx+dx,drawY:areaOy+dy,surfaceW:areaMW,surfaceH:areaMH,areaX:areaX,areaY:areaY,areaW:areaW,areaH:areaH,
+    cellW:cellW,cellH:cellH,cols:gridW,rows:gridH,scale:sc,wrapX:wrapX,wrapY:wrapY});
   drawFixedCursor439(this,pencil439,a,clipX+insetX439,clipY+insetY439,
     clipW-2*insetX439,clipH-2*insetY439);
 };

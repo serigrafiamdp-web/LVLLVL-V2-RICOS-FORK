@@ -230,6 +230,16 @@ Graphic.prototype.drawFrame=function(args){
       if(/^diag-(?:up|down)-(?:left|right)$/.test(cfg.type)&&cfg.diagonalEdgeMask!==false){
         insetX439=Math.min(8*sc,tw/3);insetY439=Math.min(4*sc,th/3);
       }
+      if(cursorAPI439.recordHit){
+        // TEST178 paints the side strips outside a narrow Scroll Area.
+        var sideL=Math.max(0,(ac.x-wc.x)*cellW*sc),sideR=Math.max(0,(wc.x+wc.width-ac.x-ac.width)*cellW*sc);
+        var hitL=Math.max(insetX439,sideL),hitR=Math.max(insetX439,sideR);
+        cursorAPI439.recordHit(this,args,{clipX:baseX+hitL,clipY:baseY+insetY439,clipW:Math.max(0,tw-hitL-hitR),clipH:th-2*insetY439,
+          drawX:drawX,drawY:drawY,surfaceW:areaMW,surfaceH:areaMH,areaX:areaX,areaY:areaY,areaW:areaW,areaH:areaH,
+          cellW:cellW,cellH:cellH,cols:gw,rows:gh,scale:sc,
+          wrapX:repeat&&(cfg.type==='left'||cfg.type==='right'||/^diag-/.test(cfg.type)),
+          wrapY:repeat&&(cfg.type==='up'||cfg.type==='down'||/^diag-/.test(cfg.type))});
+      }
       cursorAPI439.drawOverlay(this,pencil439,args,baseX+insetX439,baseY+insetY439,
         tw-2*insetX439,th-2*insetY439);
     }
