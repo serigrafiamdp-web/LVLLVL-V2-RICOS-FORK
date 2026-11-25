@@ -62,7 +62,7 @@ El nuevo módulo `TEST/test271-oils-stable-charset/js/RICO_C64_IMPORT_FRAMES_TES
 
 - [TEST271 WEB](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/TEST/test271-oils-stable-charset/)
 - [TEST271 ZIP](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/archive/refs/heads/release/test271-oils-stable-charset.zip)
-- [TEST270 anterior intacto](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/TEST/test270-c64-import-frames/)
+- [TEST270 anterior intacto](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/archive/gh-pages-before-test-cleanup-2026-11-24/TEST/test270-c64-import-frames/)
 - [MASTER 24/10 intacto](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/MASTER_LVLLVL_RICO_24_OCTUBRE_2026)
 - [Análisis y conversor anterior de referencia](https://github.com/serigrafiamdp-web/RICOS-PRG-TO-LVLLVL)
 

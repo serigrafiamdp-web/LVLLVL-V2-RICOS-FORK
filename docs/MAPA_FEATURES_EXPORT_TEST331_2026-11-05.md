@@ -63,7 +63,7 @@ Se ejecutó la cadena de envoltorios de `ToPRGAdv.prototype.createPRG` con el mi
 
 ## TEST332 — Mapa de 120×120 sin techos distintos de prueba
 
-[**Editor TEST332 experimental**](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/TEST/test332-unified-120x120/) · [Diseño técnico, límites reales y pruebas](../TEST/test332-unified-120x120/README.md).
+[**Editor TEST332 experimental**](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/archive/gh-pages-before-test-cleanup-2026-11-24/TEST/test332-unified-120x120/) · [Diseño técnico, límites reales y pruebas](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/archive/gh-pages-before-test-cleanup-2026-11-24/TEST/test332-unified-120x120/README.md).
 
 El **Screen editable 120×120** es la meta común. La **Window C64 sigue siendo 40×25** por hardware. La ruta horizontal recorre la franja 120×25 elegida por Window Y; la vertical recorre 40×120 desde Window X. La diagonal necesita las dos dimensiones completas y superaba los 12 KiB anteriores.
 
@@ -73,7 +73,7 @@ El **Screen editable 120×120** es la meta común. La **Window C64 sigue siendo 
 
 ## TEST336 — Frames recuperados desde TEST53/205/206/327 (05/11)
 
-[Editor de prueba TEST336](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/TEST/test336-frames-recovered/) · [Informe completo](../TEST/test336-frames-recovered/README.md).
+[Editor de prueba TEST336](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/archive/gh-pages-before-test-cleanup-2026-11-24/TEST/test336-frames-recovered/) · [Informe completo](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/archive/gh-pages-before-test-cleanup-2026-11-24/TEST/test336-frames-recovered/README.md).
 
 El usuario confirmó PASS del arreglo de corrupción SID en TEST335, pero el PRG no cambiaba de frame. Se rastreó una regresión concreta: el wrapper ECM posterior volvía a recopilar el `graphic.frames` completo durante `H.build`, anulando el motor multiframe previo y disparando el antiguo guard de un frame. TEST336 conserva TEST205/206, el clock de mapa por frame, ticks de duración, Group/Ondas y TEST327 individual, evitando el choque de Zero Page `$30` (dirección de frame) vs. `anim175_ptr_lo` (trasladado a `$70–$74` solo en multiframe).
 

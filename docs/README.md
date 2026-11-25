@@ -20,7 +20,7 @@
 - [**Progreso del 16/11 — TEST364–372**](PROGRESO_2026-11-16.md): estados de PASS, fuentes y exportaciones pendientes.
 - [**TEST372 — restauración EBCM PRG**](../TEST/test372-restore-ebcm-export/README.md): **PASS del usuario**. Los wrappers 104/264 dejaban de respetar Extended.
 - [**TEST371 — Muzza 64tass**](../TEST/test371-muzza-live-asm/README.md): ZIP experimental con ASM capturado del PRG; todavía falta un PRG reconstruido que funcione en VICE.
-- [**TEST370 — fuentes ASM ausentes**](../TEST/test370-muzza-tass64/README.md): nueve módulos del ZIP C64 NEW eran HTML 404.
+- [**TEST370 — fuentes ASM ausentes**](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/archive/gh-pages-before-test-cleanup-2026-11-24/TEST/test370-muzza-tass64/README.md): nueve módulos del ZIP C64 NEW eran HTML 404.
 - [**TEST369 — parpadeo del área de trabajo**](../TEST/test369-startup-workspace-flicker/README.md): PASS.
 - [**TEST366 — paletas exclusivas C64**](../TEST/test366-c64-only-palettes/README.md): PASS.
 
