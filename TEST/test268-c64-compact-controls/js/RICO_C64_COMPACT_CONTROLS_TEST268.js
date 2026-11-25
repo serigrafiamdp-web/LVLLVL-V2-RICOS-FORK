@@ -79,11 +79,11 @@
     var oldH=Math.min(850,Math.max(315,vh-48));
     var ripper=window.RICO_FRAME_RIPPER_VIEW==='ripper';
     var w=Math.min(vw-16,Math.max(300,Math.round(oldW*(ripper?0.75:1))));
-    // TEST436: reserve extra vertical space for instructions and Capture controls.
-    var h=Math.min(vh-16,Math.max(315,ripper?Math.round(oldH*0.75)+160:oldH));
+    // TEST438: compact fallback before the rendered footer can be measured.
+    var h=Math.min(vh-16,Math.max(315,ripper?Math.round(oldH*0.75)+60:oldH));
     dialog.setWidth(w);
     dialog.setHeight(h);
-    var dialogElement = document.getElementById('importC64FormatsDialog');
+    var dialogElement = dialog.element || document.getElementById(dialog.id) || document.getElementById('importC64FormatsDialog');
     if (dialogElement) {
       dialog.left = Math.max(8, Math.floor(((window.innerWidth || 1280) - w) / 2));
       dialogElement.style.left = dialog.left + 'px';
@@ -100,6 +100,18 @@
       canvas.style.setProperty('max-width', '100%', 'important');
       canvas.style.setProperty('height', 'auto', 'important');
       canvas.style.setProperty('image-rendering', 'pixelated', 'important');
+      // Fit to the bottom of the actual controls, including wrapped status text.
+      // 31px native bottom bar + 12px breathing space; do not clip the viewport.
+      var footer=document.getElementById('ricoTest268Footer');
+      if(ripper&&dialogElement&&footer&&dialogElement.getBoundingClientRect&&footer.getBoundingClientRect) {
+        var dr=dialogElement.getBoundingClientRect(), fr=footer.getBoundingClientRect();
+        if(dr.height>0&&fr.height>0&&fr.bottom>dr.top) {
+          h=Math.min(vh-16,Math.max(315,Math.ceil(fr.bottom-dr.top+43)));
+          dialog.setHeight(h);
+          dialog.top=Math.max(8,Math.floor((vh-h)/2));
+          dialogElement.style.top=dialog.top+'px';
+        }
+      }
       window.RICO_TEST268_VIDEO = {
         nativeWidth:384,nativeHeight:272,displayWidth:cw,
         scale:Math.round(cw / 384 * 100) / 100,
@@ -124,7 +136,7 @@
   });
 
   window.RICO_TEST268_COMPACT_CONTROLS = {
-    version:'TEST436',relayout:compactLayout
+    version:'TEST438',relayout:compactLayout
   };
   console.log('[TEST268] Compact joystick bar below C64 preview; TEST267 kept intact.');
 })();

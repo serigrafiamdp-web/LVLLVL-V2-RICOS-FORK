@@ -90,10 +90,10 @@
     'border-radius:3px;background:#345931;color:white;cursor:pointer;font:12px system-ui;}',
     '#ricoTest270Button:hover{background:#467942;}',
     '#ricoTest270Status{font-size:11px;max-width:360px;color:#adbac6;}',
-    '#importC64FormatsDialog[data-rico-import-view="ripper"] #importC64FormatsForm{display:flex;align-items:center;flex-wrap:wrap;gap:6px;}',
-    '#importC64FormatsDialog[data-rico-import-view="ripper"] #importC64FormatsForm label{width:auto!important;white-space:nowrap;}',
-    '#importC64FormatsDialog[data-rico-import-view="ripper"] #ricoTest270Button{margin-left:auto;white-space:nowrap;}',
-    '#importC64FormatsDialog[data-rico-import-view="ripper"] #ricoTest270Capture{padding-left:0;border-left:0;}'
+    '#importC64FormatsPanel[data-rico-import-view="ripper"] #importC64FormatsForm{display:flex!important;align-items:center!important;flex-wrap:wrap;gap:6px;}',
+    '#importC64FormatsPanel[data-rico-import-view="ripper"] #importC64FormatsForm label{width:auto!important;white-space:nowrap;}',
+    '#importC64FormatsPanel[data-rico-import-view="ripper"] #ricoTest270Button{margin:0 0 0 auto!important;white-space:nowrap;display:inline-flex!important;align-items:center;justify-content:center;box-sizing:border-box;min-height:24px;padding:0 9px;line-height:normal;vertical-align:middle;}',
+    '#importC64FormatsPanel[data-rico-import-view="ripper"] #ricoTest270Capture{padding-left:0;border-left:0;}'
   ].join('');
   document.head.appendChild(css);
 
@@ -601,8 +601,10 @@
     if(heading) heading.textContent=ripper?"Rico's Frame Ripper":"Import C64 Formats";
     var dialog=UI('importC64FormatsDialog');
     if(dialog&&typeof dialog.setTitle==='function') dialog.setTitle(ripper?"Rico's Frame Ripper":"Import");
-    var root=document.getElementById('importC64FormatsDialog');
+    // UI.Dialog uses a generated DOM id, not its registered UI id.
+    var root=dialog&&(dialog.element||document.getElementById(dialog.id));
     if(root) root.setAttribute('data-rico-import-view',ripper?'ripper':'import');
+    if(panel) panel.setAttribute('data-rico-import-view',ripper?'ripper':'import');
     var input=document.getElementById('importC64FormatsSourceFile');
     if(input) {
       if(!input._ricoOriginalAccept435) input._ricoOriginalAccept435=input.getAttribute('accept')||'.c,.seq,.prg,.d64,.crt,.vsf,.ctm';
@@ -638,8 +640,17 @@
     if(captureButton&&captureWidget&&fileForm) {
       if(ripper) {
         if(captureButton.parentNode!==fileForm) fileForm.appendChild(captureButton);
-      } else if(captureButton.parentNode!==captureWidget) {
-        captureWidget.insertBefore(captureButton,captureWidget.firstChild);
+        var reset=document.getElementById('importC64PRGReset');
+        var buttonHeight=reset&&reset.offsetHeight;
+        if(buttonHeight>0) {
+          captureButton.style.setProperty('height',buttonHeight+'px','important');
+          captureButton.style.setProperty('min-height',buttonHeight+'px','important');
+        }
+      } else {
+        captureButton.style.removeProperty('height');
+        captureButton.style.removeProperty('min-height');
+        if(captureButton.parentNode!==captureWidget)
+          captureWidget.insertBefore(captureButton,captureWidget.firstChild);
       }
     }
     var state=document.getElementById('ricoTest270Status');
