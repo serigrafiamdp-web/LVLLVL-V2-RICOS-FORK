@@ -4,7 +4,7 @@
 
 **[Launch LVLLVL RICO](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/)** · **[Explore the live code (gh-pages)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages)** · **[Full feature and module inventory](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/FEATURES_RICO_2026-11-17.md)**
 
-> **For developers:** GitHub displays this README from `main`, but the live editor and its active export engines are maintained on **`gh-pages`**. The `main` branch retains older code; its README is kept in sync to present the current features. Always use the online editor linked above when testing changes.
+> **For developers:** GitHub displays this README from `main`, but the live editor and its active export engines are maintained on **`gh-pages`**. The `main` branch retains older code; its README is kept in sync to present the current features. The two branches are not a unified reproducible build. Always use the online editor linked above when testing changes.
 
 ## For Susanna / Bass Cadet — start here before reading source
 
@@ -19,33 +19,33 @@
 **Suggested reading order for an old-school C64 coder:**
 
 1. **[START HERE — Bass Cadet's technical map](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/START_HERE_BASS_CADET.md):** authorship/provenance, entry points, C64 memory, function-wrapping and limitations.
-2. **[Exact runtime script load order (140 entries)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/ACTIVE_RUNTIME_MANIFEST.md):** what is **actually loaded**; order matters because late \`createPRG\` overrides capture earlier implementations.
+2. **[Exact runtime script load order (140 entries)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/ACTIVE_RUNTIME_MANIFEST.md):** what is **actually loaded**; order matters because late `createPRG` overrides capture earlier implementations.
 3. **[How we develop by numbered TESTs](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST_WORKFLOW.md):** baseline → isolated hypothesis → compile ASM → export PRG → VICE PAL → **PASS/FAIL** → keep/rollback/archive.
 4. **[Archived experiments and links to full source](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/HISTORIAL_TESTS_ARCHIVADOS.md):** no history destroyed. **ARCHIVED does not mean FAILED**.
-5. **[Current TEST432 scroll source](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test431-unified-map-scroll/js/RICO_TEST431_UNIFIED_MAP_SCROLL.js):** demonstrates generated 6510 ASM and a late \`ToPRGAdv.prototype.createPRG\` wrapper; user-reported PASS is scoped to the verified export case, **not every direction in VICE**.
+5. **[Current TEST432 scroll source](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test431-unified-map-scroll/js/RICO_TEST431_UNIFIED_MAP_SCROLL.js):** demonstrates generated 6510 ASM and a late `ToPRGAdv.prototype.createPRG` wrapper; user-reported PASS is scoped to the verified export case, **not every direction in VICE**.
 
 **How a RICO TEST is performed:** (1) keep the JSON untouched; (2) capture a known-good commit; (3) implement one small TEST; (4) check syntax, assembler, memory and color data; (5) export a PRG; (6) run it on VICE PAL; (7) record precise PASS/FAIL and next fix; (8) archive superseded variants. Every numbered TEST is **a research iteration, not a guarantee of stability**.
 
 **Cleanup audit:** [79 historical TEST groups archived, 241 files retired, 140/140 scripts preserved](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST_CLEANUP_AUDIT_2026-11-24.md). All original experiment sources remain accessible through the backup branch.
 
-**Do not “clean up” active \`TEST/*.js\` files by filename.** This web editor loads many from \`gh-pages/index.html\`, and the original James tree in \`main\` does not rebuild every live RICO modification by itself. Treat these as distinct build/runtime layers until a reviewed source integration exists.
+**Do not “clean up” active `TEST/*.js` files by filename.** This web editor loads many from `gh-pages/index.html`, and the original James tree in `main` does not rebuild every live RICO modification by itself. Treat these as distinct build/runtime layers until a reviewed source integration exists.
 
-## Código fuente completo y organización del MASTER
+## Complete source code and branch organization
 
-**[ÍNDICE DE CÓDIGO FUENTE, RAMAS Y PROCEDENCIA](docs/CODIGO_FUENTE_Y_RAMAS.md)** — enlaces verificados a cada parte del proyecto; diferencia entre nuestros archivos y los del editor original de James.
+**[SOURCE CODE, BRANCHES AND PROVENANCE INDEX](docs/CODIGO_FUENTE_Y_RAMAS.md)** — verified source links; separates the original James editor from later RICO code.
 
-| Acceso | Para qué sirve |
+| Access | Purpose |
 | --- | --- |
-| [Fuente base completa — main/src](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/main/src) | Código editable del LVLLVL original y fuentes RICO históricos |
-| [Código RICO activo — gh-pages/js](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages/js) | Extensiones del editor y bundle distribuido |
-| [Motores y pruebas — gh-pages/TEST](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages/TEST) | Código de exportación, scrolling, ECM y animaciones, incluidos módulos que **sí** están activos |
-| [TEST432 — motor unificado actual](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test431-unified-map-scroll/js/RICO_TEST431_UNIFIED_MAP_SCROLL.js) | Fuente JS/ASM que genera el scroll estándar en la versión publicada |
-| [Index activo: orden de scripts](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/index.html) | La referencia para saber qué módulos se cargan realmente |
-| [James — repositorio original](https://github.com/jaammees/lvllvl) | Proyecto *upstream* del que deriva nuestro fork, no dependencia necesaria para abrir nuestra web |
+| [Complete base source — main/src](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/main/src) | Editable upstream-derived LVLLVL source and older RICO source modules |
+| [Active RICO code — gh-pages/js](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages/js) | Editor extensions and distributed bundles |
+| [Engines and tests — gh-pages/TEST](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/gh-pages/TEST) | Export, scrolling, ECM and animation code, including modules that are actually active |
+| [TEST432 — current unified engine](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test431-unified-map-scroll/js/RICO_TEST431_UNIFIED_MAP_SCROLL.js) | JS/ASM source generating standard scroll in the published version |
+| [Live index: script load order](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/index.html) | Authoritative list of modules loaded at runtime |
+| [James — original repository](https://github.com/jaammees/lvllvl) | Upstream project from which this fork derives; not a runtime GitHub dependency |
 
-**Estado 24/11/2026:** Nuestro fork contiene la base del código fuente; **main** es la rama principal de fuentes y **gh-pages** la distribución web vigente. Los 136 scripts locales que referencia la página existen en nuestro GitHub. TEST432 recibió PASS del usuario para la corrección de exportación; **la validación de todas las direcciones en VICE continúa pendiente**. No se debe fusionar main y gh-pages sin un proceso de consolidación y pruebas.
+**Status as of 2026-11-24:** Our fork contains the base source code; **main** is the primary source branch and **gh-pages** is the current web distribution. All 136 local scripts referenced by the page are present. TEST432 received user PASS for the export correction; **VICE validation of every direction remains pending**. Do not merge main and gh-pages without a tested consolidation process.
 
-
+**Documentation language:** English is used for the current README, onboarding, source map, feature inventory and TEST navigation. Original dated reports and experiment notes may remain in Spanish to preserve the historical evidence. Links retain their existing filenames and destinations.
 
 ## RICO Features — New Tools and Improvements
 

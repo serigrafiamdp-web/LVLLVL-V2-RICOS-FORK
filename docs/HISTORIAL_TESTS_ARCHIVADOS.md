@@ -2,13 +2,13 @@
 
 **Cleanup baseline: 2026-11-24**. All archived source and historical documentation are preserved **verbatim** in [the pre-cleanup branch](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/archive/gh-pages-before-test-cleanup-2026-11-24).
 
-**Counts before cleanup:** 147 numbered TEST folders; 68 contain scripts explicitly loaded by [gh-pages/index.html](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/index.html) and remain in production. **79 unused TEST folders** with **241 files (3.12 MiB)** are retained in the backup and scheduled for deletion from the current production tree. This document will remain in the main branches. Active source paths and original James sources are unchanged.
+**Counts before cleanup:** 147 numbered TEST folders; 68 contain scripts explicitly loaded by [gh-pages/index.html](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/index.html) and remain in production. **79 retired TEST folders** with **241 files (3.12 MiB)** are retained in the backup and have been removed from the current production tree. This document is published in both main branches. Active source paths and original James sources are unchanged.
 
 **ARCHIVED ≠ FAILED.** “Not currently loaded by index.html” means only that the production page does not load that experiment by script tag. Any old PASS evidence must be read in context and remains in the snapshot. Check for runtime dependencies before reintroducing a module.
 
 **Archive browsing:** [full original TEST tree](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/archive/gh-pages-before-test-cleanup-2026-11-24/TEST) · [original docs](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/archive/gh-pages-before-test-cleanup-2026-11-24/docs) · [active script manifest](ACTIVE_RUNTIME_MANIFEST.md) · [workflow](TEST_WORKFLOW.md).
 
-## Editor / grupos / multicolor temprano
+## Editor / groups / early multicolor
 
 | Archived test folder | Files | JS | Original location |
 | --- | ---: | ---: | --- |
