@@ -363,7 +363,19 @@ function build(d){
     'color431_'+(i?'b':'f'));
  }
  out.push('test431_speed_end');
- return{source:out.join('\n')+'\n',patches:colorCount,
+ // TEST432: the bundled LVLLVL assembler inadvertently alerts the decimal
+ // value for literal indirect-Y addresses, e.g. ($98),Y => alert(152).
+ // Symbolic zero-page aliases produce identical machine code, zero popups.
+ var aliasText431='';
+ for(var zp431=0;zp431<256;zp431++){
+   var hx431=zp431.toString(16).padStart(2,'0');
+   aliasText431+='ZP431_'+hx431.toUpperCase()+'=$'+hx431+'\n';
+ }
+ var source431=out.join('\n')+'\n';
+ source431=source431.replace(/\(\$([0-9a-f]{2})\),y/gi,function(all,h){
+   return '(ZP431_'+h.toUpperCase()+'),y';
+ });
+ return{source:aliasText431+source431,patches:colorCount,
   estColor:Math.round(colorCount/directions.length)*(d.ping&&d.dy?10:9)+800,
   estChars:8400+(d.ping?440:0)};
 }
