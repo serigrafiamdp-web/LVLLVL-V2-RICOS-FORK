@@ -1,5 +1,12 @@
 # Pruebas TEST y módulos activos de LVLLVL RICO
 
+## Current runtime TESTs versus historical archive (24/11/2026)
+
+**Read this before selecting an old TEST:** [Bass Cadet / source ownership](../docs/START_HERE_BASS_CADET.md) · [exact live script list](../docs/ACTIVE_RUNTIME_MANIFEST.md) · [test-by-test methodology](../docs/TEST_WORKFLOW.md) · [archive index](../docs/HISTORIAL_TESTS_ARCHIVADOS.md) · [cleanup report](../docs/TEST_CLEANUP_AUDIT_2026-11-24.md).
+
+There are **68 TEST folders still present in production**, because their scripts are loaded by \`gh-pages/index.html\`; these are **not automatically PASS**. Another **79 superseded/inactive TEST folders (241 files)** have been removed only from the current production tree and preserved fully in the [backup branch](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/tree/archive/gh-pages-before-test-cleanup-2026-11-24). Historical links in this document now go directly to archived source where appropriate.
+
+
 ## Código fuente y última exportación confirmada (24/11/2026)
 
 - **[Índice de fuentes propio, ramas y dependencia del LVLLVL original](../docs/CODIGO_FUENTE_Y_RAMAS.md).**
