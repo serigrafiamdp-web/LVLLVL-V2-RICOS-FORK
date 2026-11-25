@@ -29,7 +29,7 @@ function options(v){var h='';for(var i=0;i<OPTS.length;i++)h+='<option value="'+
 function removeTicksWord(){var e=document.getElementById('frameDuration');if(!e||e.__rico37)return;e.__rico37=true;e.title='Frame Duration (ticks)';for(var n=e.nextSibling;n;n=n.nextSibling){if(n.nodeType===3&&/ticks/i.test(n.nodeValue||'')){n.nodeValue=(n.nodeValue||'').replace(/\s*ticks\s*/i,' ');break;}if(n.nodeType===1&&n.classList&&n.classList.contains('frameControlSeparator'))break;}}
 function graphicOf(fc){return fc&&fc.editor?fc.editor.graphic:null;}
 function drawNativeBorder58(g,n,ctx,canvas,ox,oy,nw,nh,sc){try{var ed=g&&g.editor;if(!ed||!ed.grid||!ed.grid.border||!ed.grid.border.visible||(g.getType&&g.getType()==='sprite'))return;var vw=nw*sc,vh=nh*sc;if(!(ox>0||oy>0||ox+vw<canvas.width||oy+vh<canvas.height))return;var layer=ed.layers&&ed.layers.getSelectedLayerObject?ed.layers.getSelectedLayerObject():null;if(!layer||typeof layer.getBorderColor==='undefined'||!layer.getColorPalette)return;var pal=layer.getColorPalette(),bc=layer.getBorderColor();if(!pal||bc===ed.colorPaletteManager.noColor)return;var hex=pal.getHexString(bc);if(hex===false||typeof hex==='undefined'||hex===null)return;var bw=32*sc;ctx.save();ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';ctx.fillStyle='#'+hex;if(ox+bw>0)ctx.fillRect(ox-bw,oy-2,bw,vh+4);if(ox+vw<canvas.width)ctx.fillRect(ox+vw,oy-2,bw,vh+4);if(oy+bw>0)ctx.fillRect(ox-bw,oy-bw,(nw+64)*sc,bw);ctx.fillRect(ox-bw,oy+vh,(nw+64)*sc,bw);ctx.restore();}catch(e){console.error('[RICO TEST79 UI] border preview failed',e);}}
-function previewPump58(){try{var fc=activeFrames58,g=graphicOf(fc);if(g&&g.frames&&g.frames.length){var n=g.getCurrentFrame(),cfg=getCfg(g,n);if(cfg.type){var p=phase(g,n,cfg,tick()),s=g.__ricoMap37;if(s&&s.phase!==p){s.phase=p;g.redraw({allCells:true});}}}}catch(e){console.error('[RICO TEST79 UI] preview pump failed',e);}if(typeof requestAnimationFrame==='function')requestAnimationFrame(previewPump58);}
+function previewPump58(){try{var fc=activeFrames58,g=graphicOf(fc);if(g&&g.frames&&g.frames.length){var n=g.getCurrentFrame(),cfg=getCfg(g,n);if(cfg.type){var p=phase(g,n,cfg,tick()),s=g.__ricoMap37;if(s&&s.phase!==p){s.phase=p;g.redraw({allCells:true});}paintHeld441(g);}else stopHeld441();}else stopHeld441();}catch(e){stopHeld441();console.error('[RICO TEST79 UI] preview pump failed',e);}if(typeof requestAnimationFrame==='function')requestAnimationFrame(previewPump58);}
 function startPreviewPump58(){if(previewLoop58||typeof requestAnimationFrame!=='function')return;previewLoop58=true;requestAnimationFrame(previewPump58);}
 function refreshButton(fc){var b=$('#ricoMapScrollButton37');if(!b.length)return;var g=graphicOf(fc);if(!g)return;var c=getCfg(g,g.getCurrentFrame());b.text('MAP SCROLL'+(c.type?' · ON':''));b.css('font-weight',c.type?'bold':'');b.attr('title',c.type?(c.type+' · '+c.ticksPerStep+' ticks/step · '+c.pixelsPerStep+' px/step'):'Map Scroll settings for this frame');}
 function readDialogCfg79(){var n=parseInt($('#ricoMapScrollTicks37').val(),10);if(isNaN(n)||n<1)n=DEF;if(n>255)n=255;var px=parseInt($('#ricoMapScrollPixels37').val(),10);if(isNaN(px)||px<1)px=DEF_PIX;if(px>8)px=8;return{type:$('#ricoMapScrollType37').val()||'',ticksPerStep:n,pixelsPerStep:px,diagonalEdgeMask:$('#ricoMapDiagonalEdgeMask197').prop('checked')!==false};}
@@ -163,6 +163,81 @@ if(typeof GridView2d!=='undefined'){
     }
     return nativeLine440.apply(this,arguments);
   };
+}
+
+/* TEST441 — paint while the physical left button stays down.
+ * The preview pump samples the most recently rendered map, without fake
+ * mouse-down events or extra history entries. Native toolMove owns writes.
+ */
+var held441=null;
+function stopHeld441(view){
+  if(held441&&(!view||held441.view===view))held441=null;
+}
+function paintTool441(view){
+  var t=view.editor&&view.editor.tools&&view.editor.tools.drawTools;
+  return t&&(t.tool==='pen'||t.tool==='block');
+}
+function plain441(e){return e&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey;}
+function down441(view){
+  return !!(view.mouseIsDown&&!view.leftMouseUp&&(view.buttons&UI.LEFTMOUSEBUTTON)&&
+    !(view.buttons&(UI.RIGHTMOUSEBUTTON||2))&&!(view.buttons&(UI.MIDDLEMOUSEBUTTON||4))&&
+    !view.pan&&!view.hScroll&&!view.vScroll&&!view.mouseDownOnHControl&&!view.mouseDownOnVControl);
+}
+function paintHeld441(g){
+  var h=held441;
+  if(!h)return;
+  var v=h.view,m=activeHit440(v);
+  if(h.graphic!==g||!m||m.frame!==h.frame||m.layer!==h.layer||
+      !paintTool441(v)||!down441(v)){stopHeld441(v);return;}
+  if(pause79.paused)return;
+  var c=cellAt440(m,h.x,h.y);
+  v.__rico440Pointer={x:h.x,y:h.y};
+  if(!c){
+    if(v.lastCursorX!==false||v.lastCursorY!==false)
+      nativeMove441.call(v,false,h.x,h.y,{altKey:false,ctrlKey:false,metaKey:false,shiftKey:false});
+    return;
+  }
+  if(v.lastCursorX===c.x&&v.lastCursorY===c.y)return;
+  // Reuse the open native stroke (including seam protection and mirrors).
+  var found=v.foundCell||(v.foundCell={});
+  found.x=c.x;found.y=c.y;found.z=0;
+  nativeMove441.call(v,found,h.x,h.y,{altKey:false,ctrlKey:false,metaKey:false,shiftKey:false});
+}
+var nativeMove441=null;
+if(typeof GridView2d!=='undefined'){
+  var nativeStart441=GridView2d.prototype.toolStart;
+  nativeMove441=GridView2d.prototype.toolMove;
+  var nativeEnd441=GridView2d.prototype.toolEnd;
+  var nativeLeave441=GridView2d.prototype.mouseLeave;
+  GridView2d.prototype.toolStart=function(cell,x,y,event){
+    stopHeld441();
+    var m=activeHit440(this),eligible=m&&cell&&paintTool441(this)&&down441(this)&&plain441(event);
+    var r=nativeStart441.apply(this,arguments);
+    if(eligible&&down441(this))
+      held441={view:this,graphic:m.graphic,frame:m.frame,layer:m.layer,x:x,y:y};
+    return r;
+  };
+  GridView2d.prototype.toolMove=function(cell,x,y,event){
+    if(held441&&held441.view===this){
+      if(!down441(this)||!paintTool441(this)||!plain441(event))stopHeld441(this);
+      else{held441.x=x;held441.y=y;}
+    }
+    return nativeMove441.apply(this,arguments);
+  };
+  GridView2d.prototype.toolEnd=function(){
+    stopHeld441(this);
+    return nativeEnd441.apply(this,arguments);
+  };
+  GridView2d.prototype.mouseLeave=function(){
+    stopHeld441(this);
+    return nativeLeave441.apply(this,arguments);
+  };
+  if(window.addEventListener){
+    window.addEventListener('mouseup',function(e){if(e.button===0||!(e.buttons&1))stopHeld441();},true);
+    window.addEventListener('blur',function(){stopHeld441();});
+    window.addEventListener('pointercancel',function(){stopHeld441();},true);
+    window.addEventListener('keydown',function(e){if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||e.key==='Escape')stopHeld441();},true);
+  }
 }
 
 function drawFixedCursor439(g,deferred,outer,x,y,w,h){
