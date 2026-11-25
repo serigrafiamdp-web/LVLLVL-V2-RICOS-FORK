@@ -75,6 +75,46 @@ var oldInit=Frames.prototype.initEvents;Frames.prototype.initEvents=function(){v
 var oldGoto=Frames.prototype.gotoFrame;Frames.prototype.gotoFrame=function(n){var open=!stepping79&&$('#ricoMapScrollDialog37').is(':visible')&&activeFrames58===this;if(open)saveDialogFrame79(this);var r=oldGoto.apply(this,arguments),g=graphicOf(this);if(g)reset(g,g.getCurrentFrame());refreshButton(this);if(open)setTimeout((function(fc){return function(){loadDialogFrame79(fc);};})(this),0);return r;};
 var oldInsert=Graphic.prototype.insertFrame;Graphic.prototype.insertFrame=function(){var n=oldInsert.apply(this,arguments);if(n>=0&&n<this.frames.length&&!this.frames[n][FIELD])this.frames[n][FIELD]=cfgClean(null);return n;};
 var oldDup=Graphic.prototype.duplicateFrame;Graphic.prototype.duplicateFrame=function(n){var src=typeof n==='undefined'?this.currentFrame:parseInt(n,10),c=getCfg(this,src),r=oldDup.apply(this,arguments);if(r>=0&&r<this.frames.length)this.frames[r][FIELD]=cfgClean(c);return r;};
+/* TEST439 — the editor pencil is a UI overlay, not map pixels.
+ * Suppress only the native cursor call into the scrolling source canvas;
+ * replay once on the editor backbuffer after the map has been composited.
+ * No changes to mouse-to-cell, brush writes, scroll phase or exporters.
+ */
+function drawSource439(g,render,inner,outer){
+  var view=g.editor&&g.editor.gridView2d;
+  var native=view&&view.drawCursor;
+  if(!view||typeof native!=='function'||outer.context!==view.backBufferContext||
+      outer.canvas!==view.backBufferCanvas||outer.graphicOnly){
+    render.call(g,inner);
+    return null;
+  }
+  var deferred=false,own=Object.prototype.hasOwnProperty.call(view,'drawCursor');
+  view.drawCursor=function(args){
+    if(args&&args.context===inner.context){deferred=true;return;}
+    return native.apply(this,arguments);
+  };
+  try{render.call(g,inner);}
+  finally{if(own)view.drawCursor=native;else delete view.drawCursor;}
+  return deferred?{view:view,native:native}:null;
+}
+function drawFixedCursor439(g,deferred,outer,x,y,w,h){
+  if(!deferred||!(w>0)||!(h>0))return;
+  var view=deferred.view,ctx=outer.context,sc=outer.scale===undefined?1:outer.scale;
+  var layer=g.editor.layers.getSelectedLayerObject();
+  if(!layer||layer.getType()!=='grid'||!(sc>0))return;
+  // Same stationary coordinate origin as native GridView2d.xyToCell.
+  // Use full layer metrics even when TEST83 exposes a smaller camera height.
+  var originX=Math.floor(view.width/2-layer.getWidth()*sc/2-view.camera.position.x*sc);
+  var originY=Math.floor(view.height/2-layer.getHeight()*sc/2+view.camera.position.y*sc);
+  ctx.save();
+  try{
+    ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
+    ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
+    deferred.native.call(view,{context:ctx,offsetX:originX,offsetY:originY,scale:sc});
+  }finally{ctx.restore();}
+}
+window.RICO_TEST439_FIXED_PENCIL={drawSource:drawSource439,drawOverlay:drawFixedCursor439};
+
 var oldDraw=Graphic.prototype.drawFrame;
 Graphic.prototype.drawFrame=function(a){
   a=a||{};
@@ -101,7 +141,7 @@ Graphic.prototype.drawFrame=function(a){
   inner.srcX=areaX;inner.srcY=areaY;inner.srcWidth=areaW;inner.srcHeight=areaH;
   inner.dstX=0;inner.dstY=0;inner.drawAtX=0;inner.drawAtY=0;
   inner.dstWidth=areaMW;inner.dstHeight=areaMH;inner.scale=sc;inner.allCells=true;inner.drawPreviousFrame=false;
-  oldDraw.call(this,inner);
+  var pencil439=drawSource439(this,oldDraw,inner,a);
 
   var baseOx,baseOy;
   if(typeof a.drawAtX!=='undefined'){baseOx=a.drawAtX;baseOy=a.drawAtY;}
@@ -154,6 +194,12 @@ Graphic.prototype.drawFrame=function(a){
   }
   ctx.restore();
   drawNativeBorder58(this,n,ctx,a.canvas,clipX,clipY,viewW,viewH,sc);
+  var insetX439=0,insetY439=0;
+  if(/^diag-/.test(cfg.type)&&cfg.diagonalEdgeMask){
+    insetX439=Math.min(8*sc,clipW/3);insetY439=Math.min(4*sc,clipH/3);
+  }
+  drawFixedCursor439(this,pencil439,a,clipX+insetX439,clipY+insetY439,
+    clipW-2*insetX439,clipH-2*insetY439);
 };
 var oldUpdate=TileSet.prototype.update;TileSet.prototype.update=function(t){var r=oldUpdate.apply(this,arguments);try{var g=this.editor&&this.editor.graphic;if(g&&g.frames&&g.frames.length){var n=g.getCurrentFrame(),c=getCfg(g,n);if(c.type){var p=phase(g,n,c,tick()),s=g.__ricoMap37;if(s&&s.phase!==p){s.phase=p;g.redraw({allCells:true});return true;}}}}catch(e){console.error('[RICO TEST79 UI] update failed',e);}return r;};
 window.RICO_TEST79_MAP_SCROLL={getConfig:getCfg,setConfig:setCfg,field:FIELD,moveOut:true,moveIn:true,previewPalHz:50,zoomSynced:true,borderPreserved:true,windowIsViewport:true,scrollAreaIsSource:true,frameNavigation:true,setPaused:setPaused79,isPaused:function(){return pause79.paused;}};

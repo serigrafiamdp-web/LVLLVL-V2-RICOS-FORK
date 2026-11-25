@@ -143,7 +143,11 @@ Graphic.prototype.drawFrame=function(args){
     inner.dstX=0;inner.dstY=0;inner.drawAtX=0;inner.drawAtY=0;
     inner.dstWidth=areaMW;inner.dstHeight=areaMH;inner.scale=sc;inner.allCells=true;inner.drawPreviousFrame=false;
     var savedDepth=gridMetricDepth83;gridMetricDepth83=0;
-    try{previousDraw83.call(this,inner);}finally{gridMetricDepth83=savedDepth;}
+    var cursorAPI439=window.RICO_TEST439_FIXED_PENCIL,pencil439=null;
+    try{
+      if(cursorAPI439)pencil439=cursorAPI439.drawSource(this,previousDraw83,inner,args);
+      else previousDraw83.call(this,inner);
+    }finally{gridMetricDepth83=savedDepth;}
 
     var baseX,baseY;
     if(typeof args.drawAtX!=='undefined'){baseX=args.drawAtX;baseY=args.drawAtY;}
@@ -221,6 +225,14 @@ Graphic.prototype.drawFrame=function(args){
     }
     ctx.restore();
     nativeBorder83(this,n,ctx,args.canvas,baseX,baseY,viewW,viewH,sc);
+    if(cursorAPI439){
+      var insetX439=0,insetY439=0;
+      if(/^diag-(?:up|down)-(?:left|right)$/.test(cfg.type)&&cfg.diagonalEdgeMask!==false){
+        insetX439=Math.min(8*sc,tw/3);insetY439=Math.min(4*sc,th/3);
+      }
+      cursorAPI439.drawOverlay(this,pencil439,args,baseX+insetX439,baseY+insetY439,
+        tw-2*insetX439,th-2*insetY439);
+    }
     return;
   }catch(e){
     console.error('[RICO TEST83 UI] viewport source preview failed',e);
