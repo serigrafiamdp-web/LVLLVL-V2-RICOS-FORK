@@ -1,8 +1,20 @@
 # LVLLVL RICO — reviewed feature inventory
 
-**Original inventory: 2026-11-17. Updated for TEST418 on 2026-11-22; English navigation refresh 2026-11-24.**
+**Original inventory: 2026-11-17. Updated for TEST418 on 2026-11-22; English navigation refresh 2026-11-24; live PRG capture highlight added 2026-11-25.**
 
 [Public editor](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/) · [Actual runtime manifest](ACTIVE_RUNTIME_MANIFEST.md). The original 17 November snapshot counted 133 script tags and 120 RICO/SCUMM extensions/tests; the 24 November manifest lists 140 tags (127 RICO, 9 upstream-derived, 4 external). Availability is not a guarantee that every combination exports a working PRG. PASS remains case-specific.
+
+### Featured RICO capability — Live C64 PRG capture into editable frames
+
+**Import → C64 Formats → Capture → New Frame** · **User-confirmed working with PRG graphics and tilesets (2026-11-25).**
+
+Run a C64 executable in the integrated emulator, navigate to the desired scene, and capture it directly into the editor as an editable character-based frame. Repeat without closing the import dialog to build a sequence from the running program. Unlike a screenshot-to-PETSCII converter, this reads the VIC-II screen codes, Color RAM, complete 2 KB character set and background/multicolor register values directly.
+
+The current TEST271/411 capture module reuses identical glyphs, allocates new patterns to unused shared tiles, remaps the newly captured frame, and preserves previous frames and the existing canvas dimensions. The Oil's Well level/warp controls are a game-specific experimental aid; the **Capture → New Frame** button also supports general PRG character-screen capture.
+
+This is a distinctive graphics-recovery and animation-authoring workflow, not merely an import format. It is not a general reconstruction of sprites, bitmap screens or raster effects; captures must fit the shared charset and compatible layer mode. The maintainer reports successful PRG graphics and tileset capture; no universal compatibility claim is made.
+
+[Active capture source (TEST271/411)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test271-oils-stable-charset/js/RICO_C64_IMPORT_FRAMES_TEST271.js) · [Original Oil's Well investigation](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test271-oils-stable-charset/README.md).
 
 ## 1. Banks, tilesets and characters
 
