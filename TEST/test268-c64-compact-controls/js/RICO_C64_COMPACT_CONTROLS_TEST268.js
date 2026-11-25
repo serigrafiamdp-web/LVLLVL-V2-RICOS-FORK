@@ -15,7 +15,7 @@
   if(typeof g_htmlCache!=='undefined'&&typeof g_htmlCache[key]==='string') {
     g_htmlCache[key]=g_htmlCache[key].replace(
       /Import C64 Formats <span[^>]*>[^<]*<\/span>/,
-      "Rico's Frame Ripper / C64 Formats");
+      "Import C64 Formats");
   }
 
   var css = document.createElement('style');
@@ -77,8 +77,9 @@
     var vw=window.innerWidth||1280, vh=window.innerHeight||900;
     var oldW=Math.min(855,Math.max(300,vw-38));
     var oldH=Math.min(850,Math.max(315,vh-48));
-    var w=Math.min(vw-16,Math.max(300,Math.round(oldW*0.75)));
-    var h=Math.min(vh-16,Math.max(315,Math.round(oldH*0.75)));
+    var ripper=window.RICO_FRAME_RIPPER_VIEW==='ripper';
+    var w=Math.min(vw-16,Math.max(300,Math.round(oldW*(ripper?0.75:1))));
+    var h=Math.min(vh-16,Math.max(315,Math.round(oldH*(ripper?0.75:1))));
     dialog.setWidth(w);
     dialog.setHeight(h);
     var dialogElement = document.getElementById('importC64FormatsDialog');
@@ -93,7 +94,7 @@
     if (canvas) {
       // TEST434: 75% of former visible canvas, never scale backing pixels.
       var oldCW=Math.max(220,Math.min(768,oldW-52));
-      var cw=Math.max(1,Math.min(w-32,Math.round(oldCW*0.75)));
+      var cw=Math.max(1,Math.min(w-32,Math.round(oldCW*(ripper?0.75:1))));
       canvas.style.setProperty('width', cw + 'px', 'important');
       canvas.style.setProperty('max-width', '100%', 'important');
       canvas.style.setProperty('height', 'auto', 'important');
@@ -122,7 +123,7 @@
   });
 
   window.RICO_TEST268_COMPACT_CONTROLS = {
-    version:'TEST434',relayout:compactLayout
+    version:'TEST435',relayout:compactLayout
   };
   console.log('[TEST268] Compact joystick bar below C64 preview; TEST267 kept intact.');
 })();

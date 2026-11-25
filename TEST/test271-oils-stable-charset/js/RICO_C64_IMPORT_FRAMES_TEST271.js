@@ -443,7 +443,13 @@
     button.type='button';
     button.id='ricoTest270Button';
     button.textContent='Capture → New Frame';
-    button.addEventListener('click',function(){instance.doImport();});
+    button.addEventListener('click',function(){
+      if(instance._ricoFrameRipperView==='ripper'&&instance.importType!=='prg') {
+        status('Load and run a PRG, D64 or CRT before capturing.',true);
+        return;
+      }
+      instance.doImport();
+    });
     var indicator=document.createElement('span');
     indicator.id='ricoTest270Status';
     indicator.textContent='Ready to capture.';
@@ -553,12 +559,95 @@
   };
 
   Editor.prototype.menuClick=function(menuItem) {
-    if(menuItem===alias) {
-      var args=Array.prototype.slice.call(arguments);
-      args[0]=nativeId;
-      return previousClick.apply(this,args);
+    if(menuItem===alias||menuItem===nativeId) {
+      var importer=this.textModeEditor&&this.textModeEditor.importC64Formats;
+      var view=menuItem===alias?'ripper':'import';
+      if(importer) importer._ricoFrameRipperView=view;
+      window.RICO_FRAME_RIPPER_VIEW=view;
+      if(menuItem===alias) {
+        var args=Array.prototype.slice.call(arguments);
+        args[0]=nativeId;
+        return previousClick.apply(this,args);
+      }
     }
     return previousClick.apply(this,arguments);
   };
   window.RICO_TEST433_FRAME_RIPPER_MENU={install:install,alias:alias,original:nativeId};
+})();
+
+
+/* TEST435 — Dedicated Frame Ripper presentation, shared importer/emulator.
+ * One native UI dialog and one emulator, with separate menu entry/view state.
+ * Keep ordinary C64 Formats import and existing capture logic available.
+ */
+(function() {
+  'use strict';
+  if(typeof ImportC64Formats==='undefined'||typeof UI==='undefined') return;
+  if(ImportC64Formats.prototype.__ricoFrameRipperView435) return;
+  ImportC64Formats.prototype.__ricoFrameRipperView435=true;
+  var priorInit=ImportC64Formats.prototype.initContent;
+  var priorStart=ImportC64Formats.prototype.start;
+  var priorSetFile=ImportC64Formats.prototype.setImportFile;
+
+  function presentation(instance) {
+    var ripper=instance._ricoFrameRipperView==='ripper';
+    window.RICO_FRAME_RIPPER_VIEW=ripper?'ripper':'import';
+    var panel=document.getElementById('importC64FormatsPanel');
+    var heading=panel&&panel.querySelector('h2');
+    if(heading) heading.textContent=ripper?"Rico's Frame Ripper":"Import C64 Formats";
+    var dialog=UI('importC64FormatsDialog');
+    if(dialog&&typeof dialog.setTitle==='function') dialog.setTitle(ripper?"Rico's Frame Ripper":"Import");
+    var root=document.getElementById('importC64FormatsDialog');
+    if(root) root.setAttribute('data-rico-import-view',ripper?'ripper':'import');
+    var input=document.getElementById('importC64FormatsSourceFile');
+    if(input) {
+      if(!input._ricoOriginalAccept435) input._ricoOriginalAccept435=input.getAttribute('accept')||'.c,.seq,.prg,.d64,.crt,.vsf,.ctm';
+      input.setAttribute('accept',ripper?'.prg,.d64,.crt':input._ricoOriginalAccept435);
+    }
+    // The native format list is only a description, not the input itself.
+    if(panel) {
+      var divs=panel.querySelectorAll('div');
+      for(var i=0;i<divs.length;i++) {
+        var div=divs[i];
+        if(!div._ricoOriginalFormats435 && div.children.length===0 && /^\s*Import Formats:/.test(div.textContent))
+          div._ricoOriginalFormats435=div.textContent;
+        if(div._ricoOriginalFormats435)
+          div.textContent=ripper?'Supported files: .PRG, .D64, .CRT':div._ricoOriginalFormats435;
+      }
+    }
+    var help=document.getElementById('ricoTest434Instructions');
+    if(help) help.style.display=ripper?'block':'none';
+    var state=document.getElementById('ricoTest270Status');
+    if(state) {state.textContent='Ready to capture.';state.style.color='';}
+    if(instance.okButton) {
+      var button=document.getElementById(instance.okButton.id);
+      if(button) button.style.display=ripper?'none':'';
+    }
+    if(instance.closeButton&&typeof instance.closeButton.setText==='function')
+      instance.closeButton.setText(ripper?'Close':'Cancel');
+    if(window.RICO_TEST268_COMPACT_CONTROLS)
+      window.RICO_TEST268_COMPACT_CONTROLS.relayout();
+  }
+
+  ImportC64Formats.prototype.initContent=function() {
+    var result=priorInit.apply(this,arguments);
+    presentation(this);
+    return result;
+  };
+  ImportC64Formats.prototype.start=function() {
+    window.RICO_FRAME_RIPPER_VIEW=this._ricoFrameRipperView==='ripper'?'ripper':'import';
+    var result=priorStart.apply(this,arguments);
+    presentation(this);
+    return result;
+  };
+  ImportC64Formats.prototype.setImportFile=function(file) {
+    if(!file) return;
+    if(this._ricoFrameRipperView==='ripper'&&!/\.(prg|d64|crt)$/i.test(file.name||'')) {
+      var el=document.getElementById('ricoTest270Status');
+      if(el) {el.textContent='Choose a PRG, D64 or CRT in Frame Ripper.';el.style.color='#ffaba2';}
+      return;
+    }
+    return priorSetFile.apply(this,arguments);
+  };
+  window.RICO_TEST435_FRAME_RIPPER_VIEW={presentation:presentation};
 })();

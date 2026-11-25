@@ -8,7 +8,7 @@
 
 **Live C64 PRG graphics and tileset capture into editable frames** · **User-confirmed working (2026-11-25).**
 
-**Access (TEST433):** Import → Rico's Frame Ripper... opens the existing C64 Formats dialog. Use **Capture → New Frame** inside it. The original C64 Formats menu entry is retained; this is a temporary discoverability alias. JS menu checks PASS; browser confirmation pending. TEST434 reduces the preview and dialog to approximately 75% of their former desktop size, hides legacy game-specific warp controls in the general UI, and provides English capture instructions. Dedicated PETSCII-only multi-PRG capture is planned, not implemented in this UI update.
+**Access (TEST433):** Import → Rico's Frame Ripper... opens the existing C64 Formats dialog. Use **Capture → New Frame** inside it. The original C64 Formats menu entry is retained; this is a temporary discoverability alias. JS menu checks PASS; browser confirmation pending. TEST435 adds a dedicated Frame Ripper presentation with its own title, compact 75% preview/dialog, PRG/D64/CRT file filter, and capture-oriented controls. Both entries share the same native importer dialog and emulator; the standard C64 Formats view retains its broader formats and original-size layout. Dedicated PETSCII-only multi-PRG capture and automated capture are planned, not implemented in this UI update.
 
 Run a C64 executable in the integrated emulator, navigate to the desired scene, and capture it directly into the editor as an editable character-based frame. Repeat without closing the import dialog to build a sequence from the running program. Unlike a screenshot-to-PETSCII converter, this reads the VIC-II screen codes, Color RAM, complete 2 KB character set and background/multicolor register values directly.
 
