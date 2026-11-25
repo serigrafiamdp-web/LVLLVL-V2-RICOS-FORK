@@ -1,4 +1,4 @@
-# LVLLVL V.2 — RICO'S FORK
+# JAMES'S LVLLVL V2 — RICO'S FORK
 
 **Commodore 64 Graphics, Animation & Export Tools**
 
