@@ -315,7 +315,7 @@ function build(d){
   out.push(label);
   function axis(delta,name,bound,suffix){
    if(!delta)return;
-   if(d.ping){out.push(delta>0?' inc '+name:' dec '+name);return;}
+   if(d.ping){out.push(label==='advance431_f'?' inc '+name:' dec '+name);return;}
    if(delta>0)out.push(' inc '+name,' lda '+name,
      ' cmp #'+B(bound),' bne '+label+suffix+'_done',
      ' lda #$00',' sta '+name,label+suffix+'_done');
