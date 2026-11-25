@@ -1,4 +1,6 @@
-# LVLLVL RICO — Commodore 64 Graphics, Animation & Export Tools
+# LVLLVL V.2 — RICO'S FORK
+
+**Commodore 64 Graphics, Animation & Export Tools**
 
 **Last updated: November 25, 2026** · Based on [James's LVLLVL](https://github.com/jaammees/lvllvl), extended and developed by **RICO**.
 
