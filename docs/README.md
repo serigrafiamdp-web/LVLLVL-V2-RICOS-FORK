@@ -1,5 +1,15 @@
 # Documentación técnica de LVLLVL RICO
 
+## Technical onboarding / Bass Cadet — source and test history
+
+- [**START HERE: James original vs RICO AI-assisted code**](START_HERE_BASS_CADET.md) — for Susanna (Bass Cadet) and anyone who wants to read the actual source and follow the execution.
+- [**Ordered runtime scripts**](ACTIVE_RUNTIME_MANIFEST.md) — all 140 script tags; locate the function wrappers and effective PRG engine.
+- [**How we work TEST by TEST**](TEST_WORKFLOW.md) — reproducible change → original assembler → PRG → VICE PAL → PASS/FAIL.
+- [**Retired TEST archive and all original sources**](HISTORIAL_TESTS_ARCHIVADOS.md) — 79 archived folders, completely recoverable.
+- [**Cleanup audit (exact SHA and file counts)**](TEST_CLEANUP_AUDIT_2026-11-24.md) — 241 retired files; 140/140 scripts preserved.
+- [**James source / our source / deployed site**](CODIGO_FUENTE_Y_RAMAS.md) — branch and ownership map.
+
+
 ## Acceso al código y estado actual (24/11/2026)
 
 - **[Mapa completo del código fuente: main, gh-pages, James y módulos RICO](CODIGO_FUENTE_Y_RAMAS.md).** Referencias directas y comprobadas de los archivos, ramas y compilación; advierte sobre la divergencia entre la rama fuente y la distribución pública.
