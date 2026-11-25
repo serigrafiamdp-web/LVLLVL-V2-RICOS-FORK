@@ -209,10 +209,11 @@ function emitColors(out,d,dx,dy,label){
    }
    if(d.dx){
     if(d.ping){
-     if(d.dx>0)out.push(' lda nextX',' cmp #'+B(40-u),
-      ' bcs '+lab+'_end');
-     else out.push(' lda nextX',' cmp #'+B(u+1),
-      ' bcs '+lab+'_end');
+     if(d.dx>0)out.push(' lda nextX',' cmp #'+B(40-u));
+     else out.push(' lda nextX',' cmp #'+B(u+1));
+     // A color column can have up to 25 writes; skip via a long JMP,
+     // never a branch whose +/-127 byte range depends on the artwork.
+     out.push(' bcc '+lab+'_in',' jmp '+lab+'_end',lab+'_in');
     }else out.push(' lda nextX',' cmp #'+B(40-u),
       ' bcc '+lab+'_direct',' jmp '+lab+'_wrapped',lab+'_direct');
    }
@@ -346,6 +347,7 @@ function build(d){
  lows=[];highs=[];
  for(var i=0;i<25;i++){lows.push((0x4000+40*i)&255);highs.push((0x4000+40*i)>>8);}
  out.push('origRowLo');bytes(out,lows);out.push('origRowHi');bytes(out,highs);
+ out.push('test431_signature','!byte $52,$49,$43,$4f,$34,$33,$31');
  out.push('test431_core_end','*=$3000');bytes(out,d.charset);
  out.push('*=$4000');bytes(out,d.chars);
  out.push('*=$4400');bytes(out,d.colors);
