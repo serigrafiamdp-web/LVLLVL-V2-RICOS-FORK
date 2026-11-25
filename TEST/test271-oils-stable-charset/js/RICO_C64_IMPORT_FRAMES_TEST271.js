@@ -455,7 +455,7 @@
     indicator.textContent='Ready to capture.';
     var instructions=document.createElement('div');
     instructions.id='ricoTest434Instructions';
-    instructions.textContent='Load a PRG, run to the desired screen, then click Capture → New Frame. Repeat to add more editable frames. The dialog stays open.';
+    instructions.textContent='Load a C64 PRG and capture editable frames from games or demos, especially PETSCII and character-based graphics. Run to the desired screen, click Capture → New Frame, and repeat.';
     footer.appendChild(instructions);
     widget.appendChild(button);
     widget.appendChild(indicator);
@@ -602,7 +602,7 @@
     var input=document.getElementById('importC64FormatsSourceFile');
     if(input) {
       if(!input._ricoOriginalAccept435) input._ricoOriginalAccept435=input.getAttribute('accept')||'.c,.seq,.prg,.d64,.crt,.vsf,.ctm';
-      input.setAttribute('accept',ripper?'.prg,.d64,.crt':input._ricoOriginalAccept435);
+      input.setAttribute('accept',input._ricoOriginalAccept435);
     }
     // The native format list is only a description, not the input itself.
     if(panel) {
@@ -612,16 +612,25 @@
         if(!div._ricoOriginalFormats435 && div.children.length===0 && /^\s*Import Formats:/.test(div.textContent))
           div._ricoOriginalFormats435=div.textContent;
         if(div._ricoOriginalFormats435)
-          div.textContent=ripper?'Supported files: .PRG, .D64, .CRT':div._ricoOriginalFormats435;
+          div.textContent=div._ricoOriginalFormats435;
       }
     }
     var help=document.getElementById('ricoTest434Instructions');
-    if(help) help.style.display=ripper?'block':'none';
+    if(help) {
+      if(heading&&heading.parentNode&&help.previousSibling!==heading)
+        heading.parentNode.insertBefore(help,heading.nextSibling);
+      help.style.display=ripper?'block':'none';
+    }
+    var fileLabel=panel&&panel.querySelector('label[for="importC64FormatsSourceFile"]');
+    if(fileLabel) {
+      if(!fileLabel._ricoOriginalLabel436) fileLabel._ricoOriginalLabel436=fileLabel.textContent;
+      fileLabel.textContent=ripper?'Load PRG / C64 File:':fileLabel._ricoOriginalLabel436;
+    }
     var state=document.getElementById('ricoTest270Status');
     if(state) {state.textContent='Ready to capture.';state.style.color='';}
     if(instance.okButton) {
       var button=document.getElementById(instance.okButton.id);
-      if(button) button.style.display=ripper?'none':'';
+      if(button) button.style.display=ripper&&instance.importType==='prg'?'none':'';
     }
     if(instance.closeButton&&typeof instance.closeButton.setText==='function')
       instance.closeButton.setText(ripper?'Close':'Cancel');
@@ -642,12 +651,19 @@
   };
   ImportC64Formats.prototype.setImportFile=function(file) {
     if(!file) return;
-    if(this._ricoFrameRipperView==='ripper'&&!/\.(prg|d64|crt)$/i.test(file.name||'')) {
+    // All original formats remain available; standard Import handles non-executables.
+    var result=priorSetFile.apply(this,arguments);
+    if(this._ricoFrameRipperView==='ripper') {
+      var executable=/\.(prg|d64|crt)$/i.test(file.name||'');
+      var nativeButton=this.okButton&&document.getElementById(this.okButton.id);
+      if(nativeButton) nativeButton.style.display=executable?'none':'';
       var el=document.getElementById('ricoTest270Status');
-      if(el) {el.textContent='Choose a PRG, D64 or CRT in Frame Ripper.';el.style.color='#ffaba2';}
-      return;
+      if(el) {
+        el.textContent=executable?'Run to the desired screen, then capture.':'Use Import for this file format.';
+        el.style.color='';
+      }
     }
-    return priorSetFile.apply(this,arguments);
+    return result;
   };
   window.RICO_TEST435_FRAME_RIPPER_VIEW={presentation:presentation};
 })();

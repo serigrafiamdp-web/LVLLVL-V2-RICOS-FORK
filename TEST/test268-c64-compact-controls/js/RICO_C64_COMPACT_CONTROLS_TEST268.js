@@ -79,7 +79,8 @@
     var oldH=Math.min(850,Math.max(315,vh-48));
     var ripper=window.RICO_FRAME_RIPPER_VIEW==='ripper';
     var w=Math.min(vw-16,Math.max(300,Math.round(oldW*(ripper?0.75:1))));
-    var h=Math.min(vh-16,Math.max(315,Math.round(oldH*(ripper?0.75:1))));
+    // TEST436: reserve extra vertical space for instructions and Capture controls.
+    var h=Math.min(vh-16,Math.max(315,ripper?Math.round(oldH*0.75)+160:oldH));
     dialog.setWidth(w);
     dialog.setHeight(h);
     var dialogElement = document.getElementById('importC64FormatsDialog');
@@ -123,7 +124,7 @@
   });
 
   window.RICO_TEST268_COMPACT_CONTROLS = {
-    version:'TEST435',relayout:compactLayout
+    version:'TEST436',relayout:compactLayout
   };
   console.log('[TEST268] Compact joystick bar below C64 preview; TEST267 kept intact.');
 })();
