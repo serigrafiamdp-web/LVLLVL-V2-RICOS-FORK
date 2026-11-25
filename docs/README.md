@@ -1,5 +1,11 @@
 # Documentación técnica de LVLLVL RICO
 
+## Acceso al código y estado actual (24/11/2026)
+
+- **[Mapa completo del código fuente: main, gh-pages, James y módulos RICO](CODIGO_FUENTE_Y_RAMAS.md).** Referencias directas y comprobadas de los archivos, ramas y compilación; advierte sobre la divergencia entre la rama fuente y la distribución pública.
+- **[TEST432 — fuente del motor unificado](../TEST/test431-unified-map-scroll/js/RICO_TEST431_UNIFIED_MAP_SCROLL.js)** · [Diagnóstico y prueba del ensamblador real](../TEST/test431-unified-map-scroll/README.md): exportación PRG sin avisos numéricos con PASS del usuario; otras direcciones siguen pendientes de prueba VICE.
+
+
 **Actualizada: 22/11/2026 (Argentina)** · [README principal con nuevas features RICO](../README.md) · [Editor público](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/)
 
 ## Novedades y progreso
