@@ -38,7 +38,8 @@ function eligible(self,args){
  if(!fr||fr.length!==1||!l||!g.getGridWidth||!g.getGridHeight||
  g.getGridWidth()!==40||g.getGridHeight()!==25)return false;
  var f=fr[0],c=f&&f.ricoMapScrollV1||{},t=String(c.type||'').toLowerCase();
- if(!DIR[t]||Number(c.pixelsPerStep)!==8||
+ var px=Number(c.pixelsPerStep),fine446=px===4&&(t==='left'||t==='right');
+ if(!DIR[t]||(px!==8&&!fine446)||
  !Number.isInteger(Number(c.ticksPerStep))||Number(c.ticksPerStep)<1||
  Number(c.ticksPerStep)>255||Number(f.charsetBank||1)!==1||
  !rect(f.ricoWindowDimensionV1)||!rect(f.ricoScrollAreaV1))return false;
@@ -48,6 +49,17 @@ function eligible(self,args){
  args.sidData||args.musicData||args.music==='sid'||args.music==='yes'))return false;
  var sid=window.RICO_TEST207_ORIGINAL_SID,st=sid&&sid.getState&&sid.getState();
  if(st&&st.enabled)return false;
+ if(fine446){
+  if(args&&args.type&&args.type!=='prg')return false;
+  if(l.getColorPerMode&&l.getColorPerMode()!=='cell')return false;
+  if(l.getBlockModeEnabled&&l.getBlockModeEnabled())return false;
+  var bg=Number(l.getBackgroundColor&&l.getBackgroundColor(0));
+  for(var i=0;i<1000;i++){
+   var cell=l.getCell({x:i%40,y:(i/40)|0,frame:0});
+   if(!cell||cell.fh||cell.fv||cell.rz||
+      (cell.bc!=null&&Number(cell.bc)>=0&&Number(cell.bc)!==bg))return false;
+  }
+ }
  var ts=l.getTileSet&&l.getTileSet();
  return !!(ts&&ts.tileData&&ts.tileData.length>=256&&ts.getTileWidth&&
  ts.getTileHeight&&ts.getTileWidth()===8&&ts.getTileHeight()===8&&!hasAnimation(ts));
@@ -82,7 +94,7 @@ function collect(self){
  if(!Number.isInteger(bg)||bg<0||bg>15)bg=0;
  if(!Number.isInteger(border)||border<0||border>15)border=bg;
  return {kind:kind,dx:v[0],dy:v[1],ping:!!v[2],
- ticks:Number(cfg.ticksPerStep),chars:chars,colors:colors,charset:charset,
+ ticks:Number(cfg.ticksPerStep),pixels:Number(cfg.pixelsPerStep),chars:chars,colors:colors,charset:charset,
  blank:blank,bg:bg,border:border};
 }
 function screenRule(d,dx,dy,x,y){
@@ -372,6 +384,25 @@ function build(d){
    aliasText431+='ZP431_'+hx431.toUpperCase()+'=$'+hx431+'\n';
  }
  var source431=out.join('\n')+'\n';
+ // TEST446: 4px horizontal fine scroll, 38-column hardware clipping.
+ // Prepare the next coarse screen immediately, keep it hidden through the
+ // first half-step, and commit sparse colors + screen + phase at raster 252.
+ // Do not modify the established 8px code path.
+ if(d.pixels===4&&!d.ping&&!d.dy&&d.dx){
+  function once446(a,z){
+   if(source431.split(a).length!==2)throw Error('TEST446 missing ASM anchor '+a);
+   source431=source431.replace(a,z);
+  }
+  var initial446=d.dx>0?'$00':'$07';
+  once446(' lda #$08\n sta $d016',' lda #'+initial446+'\n sta fine446\n sta $d016');
+  once446(' lda #$fa\n sta $d012',' lda #$fc\n sta $d012');
+  once446(' inc tick431\n lda tick431\n cmp #'+B(d.ticks)+'\n bcc irq431_end\n lda ready431\n beq irq431_end',
+   ' lda tick431\n cmp #'+B(d.ticks)+'\n bcs fineTick446\n inc tick431\n lda tick431\n cmp #'+B(d.ticks)+'\n bcs fineTick446\n jmp irq431_end\nfineTick446\n lda fine446\n'+
+   (d.dx>0?' clc\n adc #$04\n cmp #$08\n bcc fineOnly446\n sec\n sbc #$08':' sec\n sbc #$04\n bcs fineOnly446\n clc\n adc #$08')+
+   '\n sta fineNext446\n lda ready431\n bne fineCommit446\n jmp irq431_end\nfineOnly446\n sta fine446\n sta $d016\n lda #$00\n sta tick431\n jmp irq431_end\nfineCommit446');
+  once446('flip431_end\n lda #$00\n sta ready431','flip431_end\n lda fineNext446\n sta fine446\n sta $d016\n lda #$00\n sta ready431');
+  once446('rowLo\n','fine446\n!byte $00\nfineNext446\n!byte $00\nrowLo\n');
+ }
  source431=source431.replace(/\(\$([0-9a-f]{2})\),y/gi,function(all,h){
    return '(ZP431_'+h.toUpperCase()+'),y';
  });
@@ -402,11 +433,15 @@ ToPRGAdv.prototype.createPRG=function(args){
  args=args||{};if(!eligible(this,args))return previous.apply(this,arguments);
  state.route='TEST431 building';state.lastError='';
  try{
-  var d=collect(this),doc=build(d);
+  var d=collect(this);
+  // Conservative fine-scroll raster budget; complex maps retain legacy route.
+  if(d.pixels===4&&patchRecords(d,d.dx,d.dy).length>160)
+   return previous.apply(this,arguments);
+  var doc=build(d);
   if(doc.estColor>6300)throw Error('TEST431 raster cost exceeds PAL budget');
   var prg=toPRG(this,doc);
   state.mode=d.kind;state.colorPatches=doc.patches;state.sourceBytes=prg.length;
-  state.route='TEST431 '+d.kind+' 8px/'+d.ticks+'T — VICE pending';state.exports++;
+  state.route=(d.pixels===4?'TEST446 ':'TEST431 ')+d.kind+' '+d.pixels+'px/'+d.ticks+'T — VICE pending';state.exports++;
   var fn=args.filename||'RICO_TEST431_MAP_SCROLL.prg';
   if(!/\.prg$/i.test(fn))fn+='.prg';
   if(args.download===false)return prg;
