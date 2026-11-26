@@ -3,6 +3,8 @@
 
 **RICO AI-assisted extension to James's LVLLVL · November 26, 2026**
 
+**Purpose: reproduce the editor's animation faithfully on the C64.** The VIC-II display mode is an implementation choice, not the visual goal; the export handles that choice automatically.
+
 **Status: maintainer VICE PASS for PS NEWS, both Loop (TEST444) and Frames Ping Pong (TEST447).** TEST443 image/color fidelity also received PASS; its single-buffer playback showed tearing. This document records a verified project, not a universal compatibility or real-hardware claim.
 
 ## 1. Problem and design
@@ -62,4 +64,4 @@ This is RICO's AI-assisted export feature, separate from the original James impo
 - [Reversible Ping Pong (TEST447)](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/TEST/test447-hires-frame-pingpong/js/RICO_HIRES_PINGPONG_TEST447.js)
 - [Actual live script order](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/index.html)
 
-The name ECM → HI-RES describes the export transition, **not a new VIC-II hardware mode**. The source remains editable characters; the generated C64 executable displays HI-RES Bitmap.
+The name ECM → HI-RES describes the technical export transition. The source remains editable characters; the generated C64 executable displays HI-RES Bitmap. For the artist, the result is what matters: the animation, its original pixels and colors, and clean playback.

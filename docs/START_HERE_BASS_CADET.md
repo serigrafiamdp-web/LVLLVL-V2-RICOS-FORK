@@ -39,9 +39,9 @@ Last checked: 2026-11-26. Documentation only; no runtime patch.
 
 **Lossless character-based animation to C64 HI-RES bitmap PRG** · **TEST443–447 · Maintainer VICE PASS for PS NEWS, Loop and Frames Ping Pong (2026-11-26).**
 
-A character-based video can use far more than the 64 distinct patterns permitted by the VIC-II's Extended Background Colour Mode (ECM). Instead of substituting glyphs or sacrificing colors, this RICO export route reconstructs the original 8×8 character pixels at 320×200 resolution, using the two independent color nibbles of each HI-RES bitmap cell. The editable Text Mode document and James's original video importer remain unchanged.
+Export character-based video and animations as standalone C64 programs that faithfully reproduce the editor preview, including the original pixels and colors. The exporter automatically uses HI-RES bitmap playback at 320×200 when the original artwork exceeds ECM's 64-pattern capacity. The artist does not need to convert the project or manage the hardware display mode. The editable document and James's original video importer remain unchanged.
 
-**Access:** Export C64 PRG → Extended Background Colour Mode → choose the frame range → Loop or Ping Pong → No Music. The automatic HI-RES route is intended for eligible static 40×25 BANK1 Text Mode animations whose glyph count exceeds ECM capacity. Ordinary exact ECM remains the first choice; no new hardware ECM mode is claimed.
+**Access:** Export C64 PRG → Extended Background Colour Mode → choose the frame range → Loop or Ping Pong → No Music. The automatic HI-RES route is intended for eligible static 40×25 BANK1 Text Mode animations whose glyph count exceeds ECM capacity. The change of display representation is automatic.
 
 - **TEST443:** lossless pixel conversion and compressed frame playback, initially single-buffered.
 - **TEST444:** two real VIC-II bitmap buffers with raster-synchronized swaps; Loop confirmed PASS.
@@ -49,7 +49,7 @@ A character-based video can use far more than the 64 distinct patterns permitted
 
 The 30-frame PS NEWS case uses 245 distinct glyph patterns and four backgrounds. The maintainer confirmed faithful graphics and colors in VICE and successful Loop/Ping Pong playback. An independent instruction-level 6510 stress test of TEST447 verified 175 displayed frames over three round trips, including pixel/color data and hidden-buffer writes. Real hardware timing and other project combinations are not universally certified.
 
-**Scope:** 8×8 characters, 40×25, compatible static frames, BANK1, no Map Scroll, animated glyphs, Group Animate or SID in this route. Ping Pong is limited to 2–32 selected frames and 38,400 bytes of compressed stream data. Loop's double-buffer stream limit is 36,864 bytes; larger eligible Loop projects may use the older single-buffer or legacy compatibility route, so check the export filename and report. The exported program is HI-RES Bitmap, not hardware ECM; it is a PRG-specific feature, not a 64tass/ASM rebuild guarantee.
+**Scope:** 8×8 characters, 40×25, compatible static frames, BANK1, no Map Scroll, animated glyphs, Group Animate or SID in this route. Ping Pong is limited to 2–32 selected frames and 38,400 bytes of compressed stream data. Loop's double-buffer stream limit is 36,864 bytes; larger eligible Loop projects may use the older single-buffer or legacy compatibility route, so check the export filename and report. This feature generates standalone PRGs; 64tass/ASM rebuild compatibility has not been verified.
 
 [Full technical documentation](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/docs/RICOS_ECM_HIRES_EXPORT.md) · [TEST443 conversion](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/TEST/test443-hires-video/js/RICO_HIRES_VIDEO_TEST443.js) · [TEST444 double buffer](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/TEST/test444-hires-double-buffer/js/RICO_HIRES_DOUBLE_BUFFER_TEST444.js) · [TEST447 reversible player](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/TEST/test447-hires-frame-pingpong/js/RICO_HIRES_PINGPONG_TEST447.js).
 
