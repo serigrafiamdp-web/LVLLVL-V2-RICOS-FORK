@@ -1,0 +1,27 @@
+JAMES'S LVLLVL V2 - RICO'S FORK
+CSDb DESKTOP EDITION | November 2026
+
+START (Windows 10/11)
+1. Extract the ENTIRE archive into a folder.
+2. Double-click START_LVLLVL.bat.
+3. On the opening page choose CONTINUE WITH LOCAL EDITION or OPEN LATEST WEB VERSION.
+4. Keep the console open while you use the editor. Ctrl+C stops the local server.
+
+The package includes the editor and its local runtime assets. The BAT uses Windows PowerShell
+and a loopback-only HTTP server; no Python, Node.js or administrator installation is required.
+The server starts on 127.0.0.1:8765 (another port may be used if busy).
+Use the same port on later sessions to access the same browser local storage.
+Export your projects as JSON files to keep portable backups.
+
+This is a fixed archival snapshot, not an automatic updater.
+Current web edition: https://serigrafiamdp-web.github.io/LVLLVL-V2-RICOS-FORK/
+Source repository: https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK
+Original project by James: https://github.com/jaammees/lvllvl
+Extensions by RICO.
+
+Snapshot: 768c96e4f722d860436fdc5211f747cbd4912a6d (gh-pages, TEST444)
+TEST443 image/color fidelity confirmed by maintainer; TEST444 double-buffer runtime remains experimental pending VICE acceptance.
+The original external Firebase/Google scripts remain referenced; network-dependent services may require Internet. Full offline startup and Windows/browser validation are pending.
+No changes to the live web editor. No CSDb upload is performed by the launcher.
+
+Preserve the upstream credits. This archive does not grant additional licensing rights.

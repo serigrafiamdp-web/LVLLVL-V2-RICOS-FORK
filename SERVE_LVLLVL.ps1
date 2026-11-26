@@ -1,4 +1,4 @@
-﻿$ErrorActionPreference = "Stop"
+$ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $listener = $null
@@ -21,9 +21,9 @@ foreach ($candidate in 8765..8799) {
 
 if (-not $listener) {
     Write-Host ""
-    Write-Host "No se encontro un puerto libre entre 8765 y 8799."
-    Write-Host "Cerra otros servidores locales y volve a intentarlo."
-    Read-Host "Enter para salir"
+    Write-Host "No free local port found (8765-8799)."
+    Write-Host "Close other local servers and try again."
+    Read-Host "Press Enter to exit"
     exit 1
 }
 
@@ -68,20 +68,20 @@ function Send-Response($stream, [int]$status, [string]$statusText, [byte[]]$body
     $stream.Flush()
 }
 
-$url = "http://127.0.0.1:$port/index.html"
+$url = "http://127.0.0.1:$port/desktop.html"
 
 Write-Host ""
-Write-Host "LVLLVL TEST01"
-Write-Host "Servidor local activo en:"
+Write-Host "JAMES'S LVLLVL V2 - RICO'S FORK | CSDb DESKTOP EDITION"
+Write-Host "Local editor running at:"
 Write-Host $url
 Write-Host ""
-Write-Host "Deja esta ventana abierta mientras usas LVLLVL."
-Write-Host "Para cerrar: Ctrl+C"
+Write-Host "Keep this window open while using LVLLVL."
+Write-Host "Close the server with Ctrl+C."
 Write-Host ""
 
-Start-Process $url
-
 try {
+    if ($port -ne 8765) { Write-Host "Note: a different port uses a separate browser storage area." }
+    Start-Process $url
     while ($true) {
         $client = $listener.AcceptTcpClient()
         try {
@@ -118,11 +118,11 @@ try {
             }
 
             $rel = [System.Uri]::UnescapeDataString($rawPath).TrimStart("/")
-            if ([string]::IsNullOrWhiteSpace($rel)) { $rel = "index.html" }
+            if ([string]::IsNullOrWhiteSpace($rel)) { $rel = "desktop.html" }
 
             # Evitar salir del directorio del paquete.
             $full = [System.IO.Path]::GetFullPath((Join-Path $root $rel))
-            $rootFull = [System.IO.Path]::GetFullPath($root)
+            $rootFull = [System.IO.Path]::GetFullPath($root).TrimEnd([char[]]@([char]92,[char]47)) + [System.IO.Path]::DirectorySeparatorChar
             if (-not $full.StartsWith($rootFull, [System.StringComparison]::OrdinalIgnoreCase)) {
                 Send-Response $stream 403 "Forbidden" ([Text.Encoding]::UTF8.GetBytes("Forbidden")) "text/plain; charset=utf-8" $headOnly
                 continue
