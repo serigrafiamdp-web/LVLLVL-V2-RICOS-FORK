@@ -1,5 +1,7 @@
 # TEST447 — reversible HI-RES Frames Ping Pong
 
+> **Maintainer VICE result (2026-11-26): PS NEWS Frames Ping Pong PASS. The prior pending verification statements below record the historical implementation state; this PASS is case-specific.** [Current feature documentation](RICOS_ECM_HIRES_EXPORT.md).
+
 TEST444 Loop image, color and double-buffer playback confirmed PASS by maintainer. The supplied failing Ping Pong PRG is 49,249 bytes, BASIC SYS2080, not the HIRES444 SYS2061 player. TEST443 rejected the dialog's three-entry Ping Pong selection and TEST442 delegated to legacy Extended. TEST447 intercepts this exact request within the HI-RES capacity fallback, keeps Loop444 unchanged, and uses reversible XOR transitions between frames n and n-2. Turns reuse the already correct hidden buffer and do not repeat endpoints. Two VIC banks, atomic raster-252 swap; if preparation misses duration, previous frame remains visible. Glyph-index shadows in RAM under I/O, IRQ temporarily restores I/O. Stream capacity 38,400 bytes; independent PS NEWS simulation predicts 38,092 bytes (30 frames). Actual JS stream/data audit on synthetic 2/3/9/30/32-frame fixtures: three round trips each. Unsupported requests/overflow fail explicitly rather than silently returning the corrupt legacy route. 6510 execution and VICE pending. No changes to Loop444, Text Mode scroll or actual ECM routes.
 
 ## Real PS NEWS CPU stress test

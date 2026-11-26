@@ -1,10 +1,28 @@
 # LVLLVL RICO — reviewed feature inventory
 
-**Original inventory: 2026-11-17. Updated for TEST418 on 2026-11-22; English navigation refresh 2026-11-24; live PRG capture and PETSCII Lathe highlights added 2026-11-25.**
+**Original inventory: 2026-11-17. Updated for TEST418 on 2026-11-22; English navigation refresh 2026-11-24; live PRG capture and PETSCII Lathe highlights added 2026-11-25; ECM → HI-RES added 2026-11-26.**
 
-[Public editor](https://serigrafiamdp-web.github.io/lvllvl-scummpet-export/) · [Actual runtime manifest](ACTIVE_RUNTIME_MANIFEST.md). The original 17 November snapshot counted 133 script tags and 120 RICO/SCUMM extensions/tests; the 24 November manifest lists 140 tags (127 RICO, 9 upstream-derived, 4 external). Availability is not a guarantee that every combination exports a working PRG. PASS remains case-specific.
+[Public editor](https://serigrafiamdp-web.github.io/LVLLVL-V2-RICOS-FORK/) · [Actual runtime manifest](ACTIVE_RUNTIME_MANIFEST.md). The original 17 November snapshot counted 133 script tags and 120 RICO/SCUMM extensions/tests; the 24 November manifest lists 140 tags (127 RICO, 9 upstream-derived, 4 external). Availability is not a guarantee that every combination exports a working PRG. PASS remains case-specific.
 
-## LAST FEATURES — November 25, 2026
+## LAST FEATURES — November 26, 2026
+
+### Featured RICO capability — Rico's ECM → HI-RES Export
+
+**Lossless character-based animation to C64 HI-RES bitmap PRG** · **TEST443–447 · Maintainer VICE PASS for PS NEWS, Loop and Frames Ping Pong (2026-11-26).**
+
+A character-based video can use far more than the 64 distinct patterns permitted by the VIC-II's Extended Background Colour Mode (ECM). Instead of substituting glyphs or sacrificing colors, this RICO export route reconstructs the original 8×8 character pixels at 320×200 resolution, using the two independent color nibbles of each HI-RES bitmap cell. The editable Text Mode document and James's original video importer remain unchanged.
+
+**Access:** Export C64 PRG → Extended Background Colour Mode → choose the frame range → Loop or Ping Pong → No Music. The automatic HI-RES route is intended for eligible static 40×25 BANK1 Text Mode animations whose glyph count exceeds ECM capacity. Ordinary exact ECM remains the first choice; no new hardware ECM mode is claimed.
+
+- **TEST443:** lossless pixel conversion and compressed frame playback, initially single-buffered.
+- **TEST444:** two real VIC-II bitmap buffers with raster-synchronized swaps; Loop confirmed PASS.
+- **TEST447:** reversible XOR deltas between frames two positions apart, reuse of the prepared buffer at each turnaround, no duplicated endpoints; Frames Ping Pong confirmed PASS.
+
+The 30-frame PS NEWS case uses 245 distinct glyph patterns and four backgrounds. The maintainer confirmed faithful graphics and colors in VICE and successful Loop/Ping Pong playback. An independent instruction-level 6510 stress test of TEST447 verified 175 displayed frames over three round trips, including pixel/color data and hidden-buffer writes. Real hardware timing and other project combinations are not universally certified.
+
+**Scope:** 8×8 characters, 40×25, compatible static frames, BANK1, no Map Scroll, animated glyphs, Group Animate or SID in this route. Ping Pong is limited to 2–32 selected frames and 38,400 bytes of compressed stream data. Loop's double-buffer stream limit is 36,864 bytes; larger eligible Loop projects may use the older single-buffer or legacy compatibility route, so check the export filename and report. The exported program is HI-RES Bitmap, not hardware ECM; it is a PRG-specific feature, not a 64tass/ASM rebuild guarantee.
+
+[Full technical documentation](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/docs/RICOS_ECM_HIRES_EXPORT.md) · [TEST443 conversion](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/TEST/test443-hires-video/js/RICO_HIRES_VIDEO_TEST443.js) · [TEST444 double buffer](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/TEST/test444-hires-double-buffer/js/RICO_HIRES_DOUBLE_BUFFER_TEST444.js) · [TEST447 reversible player](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/TEST/test447-hires-frame-pingpong/js/RICO_HIRES_PINGPONG_TEST447.js).
 
 ### Featured RICO capability — Rico's Frame Ripper
 
@@ -18,7 +36,7 @@ The current TEST271/411 capture module reuses identical glyphs, allocates new pa
 
 This is a distinctive graphics-recovery and animation-authoring workflow, not merely an import format. It is not a general reconstruction of sprites, bitmap screens or raster effects; captures must fit the shared charset and compatible layer mode. The maintainer reports successful PRG graphics and tileset capture; no universal compatibility claim is made.
 
-[Active capture source (TEST271/411)](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test271-oils-stable-charset/js/RICO_C64_IMPORT_FRAMES_TEST271.js) · [Original Oil's Well investigation](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/TEST/test271-oils-stable-charset/README.md).
+[Active capture source (TEST271/411)](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/TEST/test271-oils-stable-charset/js/RICO_C64_IMPORT_FRAMES_TEST271.js) · [Original Oil's Well investigation](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/TEST/test271-oils-stable-charset/README.md).
 
 ### Featured RICO capability — Rico's PETSCII Lathe
 
@@ -32,11 +50,11 @@ The preview character remains attached to the pointer while the actual writes ta
 
 | Iteration | Technical change |
 | --- | --- |
-| [TEST439 — stationary pencil overlay](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST439_FIXED_PENCIL_MAP_SCROLL.md) | Prevent the native cursor from entering the offscreen scrolling map surface; draw it after compositing, clipped to the viewport. Both regular and large-map renderers use this separation. |
-| [TEST440 — inverse scroll hit test](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST440_SCROLL_DRAW_HIT_TEST.md) | Record the last composited transform (source placement, scale, Scroll Area, Window and wrap flags); map the pointer back to the actual source cell via `xyToCell`. Keep the overlay stationary independently of source coordinates. Guard against accidental long lines across wrap seams. |
-| [TEST441 — held-button painting](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/docs/TEST441_HOLD_TO_PAINT_MAP_SCROLL.md) | Extend the existing preview pump to sample the moving map while the physical left mouse button is held. Reuse native `toolMove` inside the existing stroke, paint only when the underlying cell changes, and stop on release or cancellation. |
+| [TEST439 — stationary pencil overlay](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/docs/TEST439_FIXED_PENCIL_MAP_SCROLL.md) | Prevent the native cursor from entering the offscreen scrolling map surface; draw it after compositing, clipped to the viewport. Both regular and large-map renderers use this separation. |
+| [TEST440 — inverse scroll hit test](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/docs/TEST440_SCROLL_DRAW_HIT_TEST.md) | Record the last composited transform (source placement, scale, Scroll Area, Window and wrap flags); map the pointer back to the actual source cell via `xyToCell`. Keep the overlay stationary independently of source coordinates. Guard against accidental long lines across wrap seams. |
+| [TEST441 — held-button painting](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/docs/TEST441_HOLD_TO_PAINT_MAP_SCROLL.md) | Extend the existing preview pump to sample the moving map while the physical left mouse button is held. Reuse native `toolMove` inside the existing stroke, paint only when the underlying cell changes, and stop on release or cancellation. |
 
-**Active source:** [TEST79/439–441 — preview, inverse hit test and held painting](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/js/RICO_MAP_SCROLL_PREVIEW_SCROLL_AREA_TEST79.js) · [TEST83/439–440 — large-map transform](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/js/RICO_LARGE_MAP_VIEWPORT_SOURCE_TEST83.js) · [Runtime load order](https://github.com/serigrafiamdp-web/lvllvl-scummpet-export/blob/gh-pages/index.html).
+**Active source:** [TEST79/439–441 — preview, inverse hit test and held painting](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/js/RICO_MAP_SCROLL_PREVIEW_SCROLL_AREA_TEST79.js) · [TEST83/439–440 — large-map transform](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/js/RICO_LARGE_MAP_VIEWPORT_SOURCE_TEST83.js) · [Runtime load order](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/index.html).
 
 **Scope:** the continuous held-button behavior applies to the pencil and block brush; paused scroll does not generate automatic strokes. Empty non-wrapping areas are not writable, and drawing remains character-cell based. The existing scroll timing, project geometry and PRG exporters were not changed. Ordinary editing with Map Scroll disabled is unchanged. Maintainer PASS confirms the interactive workflow; mocked checks cover additional directions and edge cases, not exhaustive browser testing.
 
@@ -102,6 +120,7 @@ The preview character remains attached to the pointer while the actual writes ta
 
 | Feature / exporter | Verification and scope |
 | --- | --- |
+| Rico's ECM → HI-RES Export (TEST443–447) | PS NEWS Loop444 and reversible Ping Pong447: maintainer VICE PASS. Exact character pixels/colors reconstructed into HI-RES bitmap, with bounded compressed streams and compatible static Text Mode only. [Technical guide](RICOS_ECM_HIRES_EXPORT.md). |
 | James's classic PRG exporter | Integrated; Extended mode repaired by TEST372, PASS for LILCHEB |
 | Text Mode → ECM (TEST418, static TEST350 route) | User PASS for Rico y Brujo: 24 static frames; 61 physical glyphs including mirrors, per-cell backgrounds, corrected $D021–$D024 palette, Text Mode detection and _ECM418.prg suffix. No Map Scroll, SID, BANK2, Group/Character Animate or rotation on this route; other modes delegated. |
 | Map Scroll and Group | Dedicated engines; not every frame/BANK/SID/ECM combination has PASS. |

@@ -1,3 +1,5 @@
 # TEST444 — HI-RES video double buffer
 
+> **Maintainer VICE result (2026-11-26): PS NEWS HIRES444 Loop PASS. TEST447 provides the separate reversible Frames Ping Pong route.** [Current feature documentation](RICOS_ECM_HIRES_EXPORT.md).
+
 TEST443 image and colors confirmed PASS by maintainer in VICE. Recording shows tearing near the bottom with the single visible bitmap. TEST444 uses two VIC banks (bank 0 screen $0400/bitmap $2000; bank 3 screen $c000/bitmap $e000), independent two-frame deltas, glyph/color-only runs and common pair dictionary. IRQ at raster 252 switches only completed hidden frames after the displayed duration. If decode takes longer, previous frame remains visible. Stream split at $2000 to $4000; max 36,864 bytes. PS NEWS independent data simulation: 34,608 bytes, fits. Two-loop stream audits including odd frame count PASS. TEST443 fallback remains if unsupported or stream exceeds memory; ?single443=1 forces single buffer, ?legacy442=1 forces old Extended compatibility. No editor or original importer changes. VICE timing pending.
