@@ -53,8 +53,9 @@ function stepDialogFrame79(fc,delta){var g=graphicOf(fc);if(!g)return;var n=g.ge
 
 function ensureDialog(fc){
   if(UI.get&&UI.get('ricoMapScrollDialog37'))return;
-  var d=UI.create('UI.Dialog',{id:'ricoMapScrollDialog37',title:"Rico's Map Scroll",width:470,height:424});
+  var d=UI.create('UI.Dialog',{id:'ricoMapScrollDialog37',title:"Rico's Map Scroll — EXPERIMENTAL",width:470,height:490});
   var html='<div style="padding:14px 18px">';
+  html+='<div id="ricoMapScrollExperimentalNotice445" style="margin-bottom:12px;padding:8px 10px;border-left:3px solid #d5a45c;background:rgba(213,164,92,0.10);color:inherit;font-size:12px;line-height:1.4"><b>Experimental feature.</b> Some exports using Map Scroll may fail or differ from the editor preview. Save your project and test the exported result in VICE.</div>';
   html+='<div style="display:flex;justify-content:center;align-items:center;gap:8px;margin-bottom:14px"><div class="ui-button" id="ricoMapScrollPrev79" style="min-width:30px;text-align:center">&lt;</div><div id="ricoMapScrollFrame79" style="min-width:100px;text-align:center;font-weight:bold">Frame</div><div class="ui-button" id="ricoMapScrollNext79" style="min-width:30px;text-align:center">&gt;</div><div class="ui-button" id="ricoMapScrollPause79" style="min-width:66px;text-align:center;margin-left:10px">PAUSE</div></div>';
   html+='<div style="margin-bottom:14px"><label style="display:inline-block;width:125px">Map Scroll:</label><select id="ricoMapScrollType37" style="width:230px">'+options('')+'</select></div>';
   html+='<div style="margin-bottom:10px"><label style="display:inline-block;width:125px">Ticks / Step:</label><input id="ricoMapScrollTicks37" class="number integer" type="number" min="1" max="255" value="6" style="width:70px"></div>';
