@@ -165,6 +165,10 @@ function run(self,args){
  var p=collect(self,args);
  if(!p)return null;
  if(p.tooLarge){console.warn('[TEST443] stream too large',p);return null;}
+ if(window.RICO_TEST444_DOUBLE_BUFFER){
+  var double444=window.RICO_TEST444_DOUBLE_BUFFER.run(self,args,p);
+  if(double444)return double444;
+ }
  var prg=build(p);
  var report={status:'TEST443 HI-RES BITMAP — PIXEL AUDIT PASS; VICE PENDING',
   from:p.from,to:p.to,frames:p.frames.length,streamBytes:p.stream.length,
