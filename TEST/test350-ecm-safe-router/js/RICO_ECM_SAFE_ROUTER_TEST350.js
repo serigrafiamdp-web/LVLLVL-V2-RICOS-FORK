@@ -428,6 +428,23 @@ function collect412(self){
    }
  }
  idList.sort(function(a,b){return (a<64?0:1)-(b<64?0:1)||a-b;});
+ // TEST442: report the full unique bitmap count, not the first overflow.
+ var allBaseShapes=new Set();
+ for(var audit442=0;audit442<idList.length;audit442++){
+   var tile442=ts.tileData[idList[audit442]],px442=tile442&&tile442.data&&tile442.data[0];
+   if(!px442||px442.length!==64)throw Error('ECM: glifo '+idList[audit442]+' incompleto.');
+   if(tile442.props&&tile442.props.animated&&tile442.props.animated!=='none')
+     throw Error('ECM: Character Animate del glifo '+idList[audit442]+' requiere compositor combinado.');
+   allBaseShapes.add(px442.map(function(value){return value?1:0;}).join(''));
+ }
+ if(allBaseShapes.size>64){
+   var capacity442=Error('ECM: se usan '+allBaseShapes.size+' dibujos distintos entre las frames; sólo entran 64 en el charset ECM.');
+   capacity442.code='RICO_ECM_BASE_GLYPH_CAPACITY';
+   capacity442.physicalGlyphs=allBaseShapes.size;
+   capacity442.usedEditorIndices=idList.length;
+   capacity442.hasTransforms=Object.keys(variantsNeeded).length>0;
+   throw capacity442;
+ }
  for(var ix=0;ix<idList.length;ix++){
    var sourceID=idList[ix],tile=ts.tileData[sourceID],
        px=tile&&tile.data&&tile.data[0];
@@ -781,10 +798,38 @@ function route350(self,args){
  });}))return 'individual animation';
  return null;
 }
+/* TEST442: preserve James's historical frequency-ranked Extended export
+ * for plain Text Mode with explicitly requested Extended. It is lossy.
+ * Do not bypass true ECM, transformations, SID or unrelated errors.
+ */
+function legacyCapacity442(self,args,error){
+ var e=self&&self.editor,g=e&&e.graphic,
+     l=e&&e.layers&&e.layers.getSelectedLayerObject&&e.layers.getSelectedLayerObject();
+ if(!error||error.code!=='RICO_ECM_BASE_GLYPH_CAPACITY'||error.hasTransforms||
+    !args||args.mode!=='extended'||!g||!l||String(l.getScreenMode())!=='textmode'||
+    g.getGridWidth()!==40||g.getGridHeight()!==25||
+    g.frames.some(function(f){return Number(f.charsetBank||1)!==1;}))return false;
+ var ts=l.getTileSet&&l.getTileSet();
+ if(!ts||!ts.tileData||ts.tileData.length!==256||ts.getTileWidth()!==8||ts.getTileHeight()!==8)return false;
+ if(l.getBlockModeEnabled&&l.getBlockModeEnabled())return false;
+ if(ts.tileData.some(function(t){return t&&t.props&&t.props.animated&&t.props.animated!=='none';}))return false;
+ return true;
+}
+
 ToPRGAdv.prototype.createPRG=function(args){
  if(eligible412(this)){
   try{return export412(this,args||{});}
-  catch(e){window.RICO_TEST350_LAST_ERROR=String(e&&e.message||e);
+  catch(e){
+    if(legacyCapacity442(this,args,e)){
+      window.RICO_TEST350_LAST_ERROR=null;
+      window.RICO_TEST350_LAST_ROUTE='TEST442 LEGACY EXTENDED COMPATIBILITY';
+      window.RICO_TEST350_LAST_REPORT={status:'TEST442 — LEGACY EXTENDED FALLBACK; PIXEL EXACTNESS NOT GUARANTEED',
+        physicalGlyphs:e.physicalGlyphs,usedEditorIndices:e.usedEditorIndices,hardwareLimit:64,
+        pixelExact:false,delegated:true};
+      console.warn('[RICO TEST442] '+e.message+' Falling back to the previous Extended exporter with unchanged arguments.');
+      return old.apply(this,arguments);
+    }
+    window.RICO_TEST350_LAST_ERROR=String(e&&e.message||e);
     console.error('[GENERIC ECM 412]',e);
     if(typeof window.alert==='function')window.alert('ECM: '+window.RICO_TEST350_LAST_ERROR);
     return false;}
@@ -841,7 +886,7 @@ ToPRGAdv.prototype.createPRG=function(args){
   return false;
  }
 };
-window.RICO_TEST350_STATIC_ECM={version:VERSION,collect:collect,build:build,generic412:{candidate:eligible412,collect:collect412,build:build412}};
+window.RICO_TEST350_STATIC_ECM={version:VERSION,collect:collect,build:build,generic412:{candidate:eligible412,collect:collect412,build:build412,legacyCapacity442:legacyCapacity442}};
 console.log('[RICO TEST350] EBCM static delta-frame exporter installed; Map Scroll engines untouched.');
 
 window.RICO_TEST350_BUILD_ID='TEST350 STATIC EBCM 20261109-A1 FREE ROUTING';
