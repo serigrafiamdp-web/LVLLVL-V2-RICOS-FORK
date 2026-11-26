@@ -822,6 +822,17 @@ ToPRGAdv.prototype.createPRG=function(args){
   catch(e){
     if(legacyCapacity442(this,args,e)){
       window.RICO_TEST350_LAST_ERROR=null;
+      if(window.RICO_TEST443_HIRES_VIDEO){
+        try{
+          var hires443=window.RICO_TEST443_HIRES_VIDEO.run(this,args);
+          if(hires443)return hires443;
+        }catch(hiresError443){
+          window.RICO_TEST350_LAST_ERROR=String(hiresError443&&hiresError443.message||hiresError443);
+          console.error('[TEST443]',hiresError443);
+          if(window.alert)window.alert('HI-RES: '+window.RICO_TEST350_LAST_ERROR);
+          return false;
+        }
+      }
       window.RICO_TEST350_LAST_ROUTE='TEST442 LEGACY EXTENDED COMPATIBILITY';
       window.RICO_TEST350_LAST_REPORT={status:'TEST442 — LEGACY EXTENDED FALLBACK; PIXEL EXACTNESS NOT GUARANTEED',
         physicalGlyphs:e.physicalGlyphs,usedEditorIndices:e.usedEditorIndices,hardwareLimit:64,
