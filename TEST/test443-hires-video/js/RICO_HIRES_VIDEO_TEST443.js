@@ -162,6 +162,14 @@ function build(plan){
 }
 function run(self,args){
  if(window.location&&/[?&]legacy442=1(?:&|$)/.test(window.location.search||''))return null;
+ var ping447=window.RICO_TEST447_PINGPONG;
+ if(ping447&&ping447.request(args)){
+  // Collect the same selected frames as Loop, but use reversible data.
+  var forwardArgs447=Object.assign({},args,{entries:[args.entries[0],args.entries[2]]});
+  var p447=collect(self,forwardArgs447);
+  if(!p447||p447.tooLarge)throw Error('HI-RES Ping Pong: selected project exceeds the supported video collection or memory limits.');
+  return ping447.run(self,args,p447);
+ }
  var p=collect(self,args);
  if(!p)return null;
  if(p.tooLarge){console.warn('[TEST443] stream too large',p);return null;}
