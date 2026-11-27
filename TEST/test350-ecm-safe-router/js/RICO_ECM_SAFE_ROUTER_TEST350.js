@@ -802,30 +802,49 @@ function route350(self,args){
  * for plain Text Mode with explicitly requested Extended. It is lossy.
  * Do not bypass true ECM, transformations, SID or unrelated errors.
  */
-function legacyCapacity442(self,args,error){
+// TEST449: diagnose the actual gate; logical BANK1 is 256 glyphs even
+// when the editor has a retained/virtual BANK2 tail in its backing array.
+function capacityReason449(self,args,error){
  var e=self&&self.editor,g=e&&e.graphic,
      l=e&&e.layers&&e.layers.getSelectedLayerObject&&e.layers.getSelectedLayerObject();
- if(!error||error.code!=='RICO_ECM_BASE_GLYPH_CAPACITY'||error.hasTransforms||
-    !args||args.mode!=='extended'||!g||!l||String(l.getScreenMode())!=='textmode'||
-    g.getGridWidth()!==40||g.getGridHeight()!==25||
-    g.frames.some(function(f){return Number(f.charsetBank||1)!==1;}))return false;
+ if(!error||error.code!=='RICO_ECM_BASE_GLYPH_CAPACITY')return 'not a base glyph overflow';
+ if(error.hasTransforms)return 'cell transformations';
+ if(!args||args.mode!=='extended')return 'export mode '+String(args&&args.mode);
+ if(!g||!l)return 'no grid layer';
+ if(String(l.getScreenMode())!=='textmode')return 'layer mode '+String(l.getScreenMode());
+ if(Number(g.getGridWidth())!==40||Number(g.getGridHeight())!==25)return 'grid '+g.getGridWidth()+'x'+g.getGridHeight();
+ if(g.frames.some(function(f){return Number(f.charsetBank||1)!==1;}))return 'BANK2 frame';
  var ts=l.getTileSet&&l.getTileSet();
- if(!ts||!ts.tileData||ts.tileData.length!==256||ts.getTileWidth()!==8||ts.getTileHeight()!==8)return false;
- if(l.getBlockModeEnabled&&l.getBlockModeEnabled())return false;
- if(ts.tileData.some(function(t){return t&&t.props&&t.props.animated&&t.props.animated!=='none';}))return false;
- return true;
+ if(!ts||!ts.tileData||ts.tileData.length<256||Number(ts.getTileWidth())!==8||Number(ts.getTileHeight())!==8)
+  return 'charset storage '+(ts&&ts.tileData&&ts.tileData.length)+' / '+(ts&&ts.getTileWidth&&ts.getTileWidth())+'x'+(ts&&ts.getTileHeight&&ts.getTileHeight());
+ if(l.getBlockModeEnabled&&l.getBlockModeEnabled())return 'block mode';
+ // collect412 has already rejected animation on every used glyph. An
+ // unused animated tile or virtual bank tail cannot affect BANK1 pixels.
+ return null;
 }
+function legacyCapacity442(self,args,error){return capacityReason449(self,args,error)===null;}
 
 ToPRGAdv.prototype.createPRG=function(args){
  if(eligible412(this)){
   try{return export412(this,args||{});}
   catch(e){
-    if(legacyCapacity442(this,args,e)){
+    var reason449=capacityReason449(this,args,e);
+    if(e&&e.code==='RICO_ECM_BASE_GLYPH_CAPACITY'){
+      var ed449=this.editor,l449=ed449.layers.getSelectedLayerObject(),ts449=l449.getTileSet();
+      window.RICO_TEST449_GATE={reason:reason449,mode:args&&args.mode,type:args&&args.type,
+       layerMode:l449.getScreenMode(),width:ed449.graphic.getGridWidth(),height:ed449.graphic.getGridHeight(),
+       backingTiles:ts449.tileData.length,logicalTiles:ts449.getTileCount&&ts449.getTileCount(),
+       frames:ed449.graphic.frames.length,glyphs:e.physicalGlyphs,transforms:e.hasTransforms};
+      console.info('[TEST449] HI-RES routing',window.RICO_TEST449_GATE);
+    }
+    if(reason449===null){
       window.RICO_TEST350_LAST_ERROR=null;
       if(window.RICO_TEST443_HIRES_VIDEO){
         try{
           var hires443=window.RICO_TEST443_HIRES_VIDEO.run(this,args);
           if(hires443)return hires443;
+          if(!(window.location&&/[?&]legacy442=1(?:&|$)/.test(window.location.search||'')))
+            throw Error('HI-RES route declined: '+(window.RICO_TEST443_HIRES_VIDEO.lastReject449||'unsupported configuration'));
         }catch(hiresError443){
           window.RICO_TEST350_LAST_ERROR=String(hiresError443&&hiresError443.message||hiresError443);
           console.error('[TEST443]',hiresError443);
@@ -842,7 +861,9 @@ ToPRGAdv.prototype.createPRG=function(args){
     }
     window.RICO_TEST350_LAST_ERROR=String(e&&e.message||e);
     console.error('[GENERIC ECM 412]',e);
-    if(typeof window.alert==='function')window.alert('ECM: '+window.RICO_TEST350_LAST_ERROR);
+    if(typeof window.alert==='function')window.alert(e&&e.code==='RICO_ECM_BASE_GLYPH_CAPACITY'?
+      'TEST449 HI-RES not selected: '+reason449+' ('+e.physicalGlyphs+' glyphs).':
+      'ECM: '+window.RICO_TEST350_LAST_ERROR);
     return false;}
  }
 
@@ -897,7 +918,7 @@ ToPRGAdv.prototype.createPRG=function(args){
   return false;
  }
 };
-window.RICO_TEST350_STATIC_ECM={version:VERSION,collect:collect,build:build,generic412:{candidate:eligible412,collect:collect412,build:build412,legacyCapacity442:legacyCapacity442}};
+window.RICO_TEST350_STATIC_ECM={version:VERSION,collect:collect,build:build,generic412:{candidate:eligible412,collect:collect412,build:build412,legacyCapacity442:legacyCapacity442,capacityReason449:capacityReason449}};
 console.log('[RICO TEST350] EBCM static delta-frame exporter installed; Map Scroll engines untouched.');
 
 window.RICO_TEST350_BUILD_ID='TEST350 STATIC EBCM 20261109-A1 FREE ROUTING';

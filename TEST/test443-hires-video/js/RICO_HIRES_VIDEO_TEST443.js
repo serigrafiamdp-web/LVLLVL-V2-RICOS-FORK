@@ -13,23 +13,33 @@ function bytes(tile){
  for(var y=0;y<8;y++){var b=0;for(var x=0;x<8;x++)if(p[y*8+x])b|=128>>x;r.push(b);}
  return r;
 }
+function reject449(reason){
+ window.RICO_TEST443_HIRES_VIDEO.lastReject449=reason;
+ return null;
+}
 function collect(self,args){
+ window.RICO_TEST443_HIRES_VIDEO.lastReject449=null;
  var ed=self.editor,g=ed.graphic,l=ed.layers.getSelectedLayerObject(),ts=l.getTileSet(),fs=g.frames;
- if(!args||args.mode!=='extended'||(args.type&&args.type!=='prg')||args.layers==='merge'||
-    args.sidData||args.musicData||args.music==='sid'||args.music==='yes'||
-    (args.keyTriggers&&args.keyTriggers.length)||(args.instrTriggers&&args.instrTriggers.length)||
-    String(l.getScreenMode())!=='textmode'||g.getGridWidth()!==40||g.getGridHeight()!==25||
-    ts.tileData.length!==256||ts.getTileWidth()!==8||ts.getTileHeight()!==8)return null;
- if(l.getColorPerMode&&l.getColorPerMode()!=='cell')return null;
- var cp=l.getColorPalette&&l.getColorPalette();if(cp&&cp.getColorCount&&cp.getColorCount()!==16)return null;
+ if(!args||args.mode!=='extended'||(args.type&&args.type!=='prg')||args.layers==='merge')
+  return reject449('export options: '+JSON.stringify({mode:args&&args.mode,type:args&&args.type,layers:args&&args.layers}));
+ if(args.sidData||args.musicData||args.music==='sid'||args.music==='yes'||
+    (args.keyTriggers&&args.keyTriggers.length)||(args.instrTriggers&&args.instrTriggers.length))
+  return reject449('SID/music data or triggers requested');
+ if(String(l.getScreenMode())!=='textmode'||Number(g.getGridWidth())!==40||Number(g.getGridHeight())!==25)
+  return reject449('layer mode or dimensions');
+ if(!ts.tileData||ts.tileData.length<256||Number(ts.getTileWidth())!==8||Number(ts.getTileHeight())!==8)
+  return reject449('incomplete BANK1 charset');
+ if(l.getBlockModeEnabled&&l.getBlockModeEnabled())return reject449('block mode');
+ if(l.getColorPerMode&&l.getColorPerMode()!=='cell')return reject449('color mode '+l.getColorPerMode());
+ var cp=l.getColorPalette&&l.getColorPalette();if(cp&&cp.getColorCount&&Number(cp.getColorCount())!==16)return reject449('palette size '+cp.getColorCount());
  var from=0,to=fs.length-1;
  if(args.entries){
   var es=args.entries,a=es[0],b=es[1];
-  if(es.length!==2||!a||!b||a.type!=='frameRange'||b.type!=='frameJump'||Number(b.jumpTo)!==1)return null;
+  if(es.length!==2||!a||!b||a.type!=='frameRange'||b.type!=='frameJump'||Number(b.jumpTo)!==1)return reject449('unsupported frame schedule');
   from=Number(a.from)-1;to=Number(a.to)-1;
  }
- if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||to>=fs.length||from>=to)return null;
- var glyphs=ts.tileData.map(bytes),lookup=Object.create(null),planes=new Uint8Array(2048);
+ if(!Number.isInteger(from)||!Number.isInteger(to)||from<0||to>=fs.length||from>=to)return reject449('invalid frame range '+(from+1)+'–'+(to+1));
+ var glyphs=ts.tileData.slice(0,256).map(bytes),lookup=Object.create(null),planes=new Uint8Array(2048);
  for(var i=255;i>=0;i--)lookup[glyphs[i].join(',')]=i;
  for(i=0;i<256;i++)for(var j=0;j<8;j++)planes[j*256+i]=glyphs[i][j];
  var zero=lookup['0,0,0,0,0,0,0,0'],frames=[],stream=[],counts=[];
@@ -37,14 +47,16 @@ function collect(self,args){
  for(var f=from;f<=to;f++){
   var fr=fs[f],w=fr.ricoWindowDimensionV1||{},scroll=fr.ricoMapScrollV1||{};
   if(Number(fr.charsetBank||1)!==1|| (scroll.type&&scroll.type!=='none'&&scroll.type!=='off')||
-     (w.width!=null&&(Number(w.width)!==40||Number(w.height)!==25||Number(w.x)!==0||Number(w.y)!==0||w.clearOutside)))return null;
+     (w.width!=null&&(Number(w.width)!==40||Number(w.height)!==25||Number(w.x)!==0||Number(w.y)!==0||w.clearOutside)))return reject449('frame '+(f+1)+' window, BANK or Map Scroll');
   var dur=Number(g.getFrameDuration?g.getFrameDuration(f):fr.duration),bg=Number(l.getBackgroundColor(f)),border=Number(l.getBorderColor(f));
-  if(!Number.isInteger(dur)||dur<1||dur>255||!color(bg)||!color(border))return null;
+  if(!Number.isInteger(dur)||dur<1||dur>255||!color(bg)||!color(border))return reject449('frame '+(f+1)+' duration or background/border');
   var pair=new Uint8Array(2000);
   for(var n=0;n<1000;n++){
    var c=l.getCell({frame:f,x:n%40,y:Math.floor(n/40)}),id=Number(c&&c.t),fg=Number(c&&c.fc),
        bc=c&&c.bc!=null&&Number(c.bc)>=0?Number(c.bc):bg;
-   if(!c||!Number.isInteger(id)||id<0||id>255||!color(fg)||!color(bc)||c.fh||c.fv||c.rz)return null;
+   if(!c||!Number.isInteger(id)||id<0||id>255||!color(fg)||!color(bc)||Number(c.fh)||Number(c.fv)||Number(c.rz))return reject449('frame '+(f+1)+' cell '+n+' glyph/color/transform');
+   var anim449=ts.tileData[id].props&&ts.tileData[id].props.animated;
+   if(anim449&&anim449!=='none')return reject449('animated glyph '+id);
    var orig=glyphs[id],of=fg,ob=bc,shape=orig;
    if(zero!==undefined&&(fg===bc||orig.every(function(v){return v===0;}))){fg=bc;shape=glyphs[zero];}
    else if(zero!==undefined&&orig.every(function(v){return v===255;})){bc=fg;shape=glyphs[zero];}
@@ -168,7 +180,7 @@ function run(self,args){
   // Collect the same selected frames as Loop, but use reversible data.
   var forwardArgs447=Object.assign({},args,{entries:[args.entries[0],args.entries[2]]});
   var p447=collect(self,forwardArgs447);
-  if(!p447)throw Error('HI-RES Ping Pong: selected project exceeds the supported video collection or memory limits.');
+  if(!p447)throw Error('HI-RES Ping Pong: '+(window.RICO_TEST443_HIRES_VIDEO.lastReject449||'unsupported project'));
   return ping447.run(self,args,p447);
  }
  var p=collect(self,args);
