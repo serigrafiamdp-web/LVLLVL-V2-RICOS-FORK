@@ -5,7 +5,7 @@
 (function(){
 'use strict';
 if(window.RICO_TEST444_DOUBLE_BUFFER)return;
-var LIMIT=0x9000;
+var LIMIT=0x9000, LIMIT448=0xa400;
 function encode(p){
  var fs=p.frames,counts=new Map(),colors=new Set();
  fs.forEach(function(f,i){
@@ -46,7 +46,8 @@ function encode(p){
   s.push(0);changes.push(changed);
  });
  s.push(0);
- if(s.length>LIMIT)return null;
+ if(s.length>LIMIT448)return null;
+ var expanded448=s.length>LIMIT;
  var buffers=[new Uint8Array(2000),new Uint8Array(2000)],target=0;
  for(var loop=0;loop<2;loop++){
   var pos=0;
@@ -71,9 +72,9 @@ function encode(p){
   });
   if(s[pos]!==0||pos!==s.length-1)throw Error('TEST444 stream end audit');
  }
- return {stream:s,dict:dict,planes:p.planes,changes:changes,frames:fs.length};
+ return {stream:s,dict:dict,planes:p.planes,changes:changes,frames:fs.length,expanded448:expanded448};
 }
-function runtime(){
+function runtime(expanded448){
  var base=0x080d,b=[],labels={},fix=[];
  function e(){for(var i=0;i<arguments.length;i++)b.push(arguments[i]&255);}
  function L(s){if(labels[s]!==undefined)throw Error('duplicate '+s);labels[s]=base+b.length;}
@@ -96,30 +97,39 @@ function runtime(){
  abs(0xad,0xdd00);e(0x29,0xfc,0x85,0x11);
  part('irq',0);sta(0xfffe);part('irq',1);sta(0xffff);
  part('nmi',0);sta(0xfffa);part('nmi',1);sta(0xfffb);
+ // TEST448: stash extension data under I/O before the bank-0 bitmap is used.
+ if(expanded448){
+  imm(0x2f);e(0x85,0);imm(0x34);e(0x85,1,0xa2,0);
+  L('stage448');for(var p=0;p<16;p++){abs(0xbd,0x2000+p*256);abs(0x9d,0xd000+p*256);}
+  e(0xe8);rel(0xd0,'stage448');imm(0x35);e(0x85,1);
+ }
  call('reset');call('decode');call('show');
  imm(252);sta(0xd012);imm(0x3b);sta(0xd011);
  imm(1);sta(0xd019);sta(0xd01a);e(0x58);
  L('main');call('decode');imm(1);e(0x85,0x0f);
  L('wait');e(0xa5,0x0f);rel(0xd0,'wait');j('main');
- L('irq');e(0x48,0xa5,0x0b,0xc9,255);rel(0xf0,'tickDone');e(0xe6,0x0b);
+ L('irq');e(0x48);
+ if(expanded448){e(0xa5,1,0x48);imm(0x35);e(0x85,1);}
+ e(0xa5,0x0b,0xc9,255);rel(0xf0,'tickDone');e(0xe6,0x0b);
  L('tickDone');e(0xa5,0x0f);rel(0xf0,'irqDone');e(0xa5,0x0b,0xc5,0x0c);rel(0x90,'irqDone');call('show');
- L('irqDone');imm(1);sta(0xd019);e(0x68,0x40);
+ L('irqDone');imm(1);sta(0xd019);if(expanded448)e(0x68,0x85,1);e(0x68,0x40);
  L('nmi');e(0x40);
  L('show');e(0xa5,0x10);rel(0xd0,'show0');
  e(0xa5,0x11);sta(0xdd00);imm(8);sta(0xd018);j('showDone');
  L('show0');e(0xa5,0x11,0x09,3);sta(0xdd00);imm(0x18);sta(0xd018);
  L('showDone');e(0xa5,0x0e);sta(0xd020);e(0xa5,0x0d,0x85,0x0c,0xa5,0x10,0x49,1,0x85,0x10);
  imm(0);e(0x85,0x0b,0x85,0x0f,0x60);
- L('reset');imm(0);addr(0x8d,'get',1);imm(0x10);addr(0x8d,'get',2);e(0x60);
- L('get');abs(0xad,0x1000);addr(0xee,'get',1);rel(0xd0,'got');
- addr(0xee,'get',2);e(0x48);addr(0xad,'get',2);e(0xc9,0x20);rel(0xd0,'getPage');imm(0x40);addr(0x8d,'get',2);
+ L('reset');imm(0);addr(0x8d,'get',1);imm(expanded448?0x0c:0x10);addr(0x8d,'get',2);e(0x60);
+ L('get');abs(0xad,expanded448?0x0c00:0x1000);addr(0xee,'get',1);rel(0xd0,'got');
+ addr(0xee,'get',2);e(0x48);addr(0xad,'get',2);e(0xc9,0x20);rel(0xd0,expanded448?'check448':'getPage');imm(0x40);addr(0x8d,'get',2);
+ if(expanded448){j('getPage');L('check448');e(0xc9,0xc0);rel(0xd0,'getPage');imm(0xd0);addr(0x8d,'get',2);}
  L('getPage');e(0x68);L('got');e(0xc9,0,0x60);
- L('decode');call('get');rel(0xd0,'header');call('reset');call('get');
+ L('decode');if(expanded448){imm(0x34);e(0x85,1);}call('get');rel(0xd0,'header');call('reset');call('get');
  L('header');e(0x85,0x0d);call('get');e(0x85,0x0e);
  imm(0);e(0x85,4,0x85,6,0xa5,0x10);rel(0xd0,'target0');
  imm(0xc0);e(0x85,5);imm(0xe0);e(0x85,7);j('token');
  L('target0');imm(4);e(0x85,5);imm(0x20);e(0x85,7);
- L('token');call('get');rel(0xd0,'nonzero');e(0x60);
+ L('token');call('get');rel(0xd0,'nonzero');if(expanded448){imm(0x35);e(0x85,1);}e(0x60);
  L('nonzero');e(0x85,0x12,0x29,0x3f,0x85,8,0xa5,0x12,0x29,0xc0);
  rel(0xd0,'literal');e(0xa5,8);j('advanceMany');
  L('literal');e(0x85,0x12);
@@ -145,28 +155,33 @@ function runtime(){
   else if(f.rel){var d=a-(base+f.at+1);if(d<-128||d>127)throw Error('branch range '+f.s+' '+d);b[f.at]=d&255;}
   else{b[f.at]=a&255;b[f.at+1]=a>>8;}
  });
- if(base+b.length>0x1000)throw Error('TEST444 code overlap');
+ if(base+b.length>(expanded448?0x0c00:0x1000))throw Error('TEST444 code overlap');
  return {code:b,labels:labels};
 }
 function build(p){
- var rt=runtime(),load=0x0801,end=0xce00,prg=new Uint8Array(2+end-load);
+ var rt=runtime(p.expanded448),load=0x0801,end=0xce00,prg=new Uint8Array(2+end-load);
  prg[0]=1;prg[1]=8;
  function put(a,d){prg.set(d,2+a-load);}
  put(load,[0x0b,0x08,0x0a,0,0x9e,0x32,0x30,0x36,0x31,0,0,0]);
- put(0x080d,rt.code);put(0x1000,p.stream.slice(0,4096));put(0x4000,p.stream.slice(4096));
+ put(0x080d,rt.code);
+ if(p.expanded448){
+  put(0x0c00,p.stream.slice(0,0x1400));
+  put(0x4000,p.stream.slice(0x1400,0x9400));
+  put(0x2000,p.stream.slice(0x9400)); // startup staging, copied under I/O
+ }else{put(0x1000,p.stream.slice(0,4096));put(0x4000,p.stream.slice(4096));}
  put(0xc400,p.planes);put(0xcc00,p.dict);return prg;
 }
 function run(self,args,p){
  if(window.location&&/[?&]single443=1(?:&|$)/.test(window.location.search||''))return null;
  var data=encode(p);if(!data)return null;
- var prg=build(data),report={status:'TEST444 DOUBLE BUFFER — DATA AUDIT PASS; VICE PENDING',
-  frames:data.frames,from:p.from,to:p.to,streamBytes:data.stream.length,freeStreamBytes:LIMIT-data.stream.length,
+ var prg=build(data),report={status:(data.expanded448?'TEST448 EXPANDED':'TEST444')+' DOUBLE BUFFER — DATA AUDIT PASS; VICE PENDING',
+  frames:data.frames,from:p.from,to:p.to,streamBytes:data.stream.length,freeStreamBytes:(data.expanded448?LIMIT448:LIMIT)-data.stream.length,
   changedCells:data.changes,pixelExact:true,singleBuffer:false,prgBytes:prg.length};
  self.prg=prg;window.RICO_TEST444_DOUBLE_BUFFER.last=report;
  window.RICO_TEST443_HIRES_VIDEO.last=report;window.RICO_TEST350_LAST_REPORT=report;
- window.RICO_TEST350_LAST_ROUTE='TEST444 HI-RES DOUBLE BUFFER';
+ window.RICO_TEST350_LAST_ROUTE=(data.expanded448?'TEST448':'TEST444')+' HI-RES DOUBLE BUFFER';
  if(args.download!==false){if(typeof window.download!=='function')throw Error('TEST444 download unavailable');
-  window.download(prg,String(args.filename||'video').replace(/\.prg$/i,'')+'_HIRES444.prg','application/prg');}
+  window.download(prg,String(args.filename||'video').replace(/\.prg$/i,'')+(data.expanded448?'_HIRES448.prg':'_HIRES444.prg'),'application/prg');}
  console.log('[TEST444]',report);return prg;
 }
 window.RICO_TEST444_DOUBLE_BUFFER={encode:encode,runtime:runtime,build:build,run:run,last:null};

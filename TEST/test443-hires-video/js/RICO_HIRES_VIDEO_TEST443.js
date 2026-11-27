@@ -77,7 +77,8 @@ function collect(self,args){
  }
  frames.forEach(function(f,i){encode(f,i?frames[i-1]:null);});
  stream.push(0);
- if(stream.length>MAX)return {tooLarge:true,bytes:stream.length,max:MAX};
+ // TEST448: single-buffer capacity is independent of the double-buffer encoding.
+ var tooLarge=stream.length>MAX;
  // Independent stream decode, including the first complete frame.
  var at=0,decoded=new Uint8Array(2000);
  frames.forEach(function(f){
@@ -91,7 +92,7 @@ function collect(self,args){
   if(pos!==1000||!decoded.every(function(v,i){return v===f.pairs[i];}))throw Error('HI-RES stream audit');
  });
  if(stream[at]!==0||at!==stream.length-1)throw Error('HI-RES end marker audit');
- return {stream:stream,planes:planes,frames:frames,changes:counts,from:from+1,to:to+1};
+ return {stream:stream,planes:planes,frames:frames,changes:counts,from:from+1,to:to+1,tooLarge:tooLarge,bytes:stream.length,max:MAX};
 }
 function runtime(){
  // Compact label assembler, emitting only explicit 6502 opcodes.
@@ -167,16 +168,16 @@ function run(self,args){
   // Collect the same selected frames as Loop, but use reversible data.
   var forwardArgs447=Object.assign({},args,{entries:[args.entries[0],args.entries[2]]});
   var p447=collect(self,forwardArgs447);
-  if(!p447||p447.tooLarge)throw Error('HI-RES Ping Pong: selected project exceeds the supported video collection or memory limits.');
+  if(!p447)throw Error('HI-RES Ping Pong: selected project exceeds the supported video collection or memory limits.');
   return ping447.run(self,args,p447);
  }
  var p=collect(self,args);
  if(!p)return null;
- if(p.tooLarge){console.warn('[TEST443] stream too large',p);return null;}
  if(window.RICO_TEST444_DOUBLE_BUFFER){
   var double444=window.RICO_TEST444_DOUBLE_BUFFER.run(self,args,p);
   if(double444)return double444;
  }
+ if(p.tooLarge)throw Error('HI-RES: animation exceeds both compressed stream capacities. Try a shorter frame range.');
  var prg=build(p);
  var report={status:'TEST443 HI-RES BITMAP — PIXEL AUDIT PASS; VICE PENDING',
   from:p.from,to:p.to,frames:p.frames.length,streamBytes:p.stream.length,
