@@ -808,7 +808,7 @@ function capacityReason449(self,args,error){
  var e=self&&self.editor,g=e&&e.graphic,
      l=e&&e.layers&&e.layers.getSelectedLayerObject&&e.layers.getSelectedLayerObject();
  if(!error||error.code!=='RICO_ECM_BASE_GLYPH_CAPACITY')return 'not a base glyph overflow';
- if(error.hasTransforms)return 'cell transformations';
+ // TEST450: horizontal/vertical mirrors are losslessly reconstructed by HI-RES.
  if(!args||args.mode!=='extended')return 'export mode '+String(args&&args.mode);
  if(!g||!l)return 'no grid layer';
  if(String(l.getScreenMode())!=='textmode')return 'layer mode '+String(l.getScreenMode());

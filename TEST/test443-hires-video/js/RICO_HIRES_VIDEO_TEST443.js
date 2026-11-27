@@ -42,6 +42,32 @@ function collect(self,args){
  var glyphs=ts.tileData.slice(0,256).map(bytes),lookup=Object.create(null),planes=new Uint8Array(2048);
  for(var i=255;i>=0;i--)lookup[glyphs[i].join(',')]=i;
  for(i=0;i<256;i++)for(var j=0;j<8;j++)planes[j*256+i]=glyphs[i][j];
+ // TEST450: retain the original dictionary for untransformed exports.
+ var mirrorCount450=0,mirrorIDs450=new Set();
+ for(var scan450=from;scan450<=to;scan450++)for(var cell450=0;cell450<1000;cell450++){
+  var sc450=l.getCell({frame:scan450,x:cell450%40,y:Math.floor(cell450/40)});
+  if(sc450&&(Number(sc450.fh)||Number(sc450.fv))){
+   mirrorCount450++;mirrorIDs450.add(Number(sc450.t)+':'+(Number(sc450.fh)?1:0)+':'+(Number(sc450.fv)?1:0));
+  }
+ }
+ var compact450=mirrorCount450>0,compactGlyphs450=[],compactMap450=new Map(),mirrorCache450=new Map();
+ function mirror450(id,h,v){
+  var key=id+':'+(h?1:0)+':'+(v?1:0);
+  if(mirrorCache450.has(key))return mirrorCache450.get(key);
+  var a=glyphs[id],out=[];
+  for(var y=0;y<8;y++){
+   var n=a[v?7-y:y];
+   if(h){var r=0;for(var x=0;x<8;x++)if(n&(128>>x))r|=1<<x;n=r;}
+   out.push(n);
+  }
+  mirrorCache450.set(key,out);return out;
+ }
+ function intern450(shape){
+  var key=shape.join(',');
+  if(compactMap450.has(key))return compactMap450.get(key);
+  if(compactGlyphs450.length===256)throw Error('TEST450: transformed/inverted artwork needs more than 256 distinct bitmap patterns. Export a shorter range.');
+  var id=compactGlyphs450.length;compactGlyphs450.push(shape);compactMap450.set(key,id);return id;
+ }
  var zero=lookup['0,0,0,0,0,0,0,0'],frames=[],stream=[],counts=[];
  function color(n){return Number.isInteger(n)&&n>=0&&n<16;}
  for(var f=from;f<=to;f++){
@@ -54,10 +80,17 @@ function collect(self,args){
   for(var n=0;n<1000;n++){
    var c=l.getCell({frame:f,x:n%40,y:Math.floor(n/40)}),id=Number(c&&c.t),fg=Number(c&&c.fc),
        bc=c&&c.bc!=null&&Number(c.bc)>=0?Number(c.bc):bg;
-   if(!c||!Number.isInteger(id)||id<0||id>255||!color(fg)||!color(bc)||Number(c.fh)||Number(c.fv)||Number(c.rz))return reject449('frame '+(f+1)+' cell '+n+' glyph/color/transform');
+   if(!c||!Number.isInteger(id)||id<0||id>255||!color(fg)||!color(bc)||Number(c.rz))return reject449('frame '+(f+1)+' cell '+n+' glyph/color/rotation');
    var anim449=ts.tileData[id].props&&ts.tileData[id].props.animated;
    if(anim449&&anim449!=='none')return reject449('animated glyph '+id);
-   var orig=glyphs[id],of=fg,ob=bc,shape=orig;
+   var orig=compact450?mirror450(id,!!Number(c.fh),!!Number(c.fv)):glyphs[id],of=fg,ob=bc,shape=orig;
+   if(compact450){
+    // Complementary glyphs share one dictionary entry; swap colors when inverted.
+    if(fg===bc||orig.every(function(v){return v===0;})){fg=bc;shape=[0,0,0,0,0,0,0,0];}
+    else if(orig.every(function(v){return v===255;})){bc=fg;shape=[0,0,0,0,0,0,0,0];}
+    else if(orig[0]&128){shape=orig.map(function(v){return v^255;});var tmp450=fg;fg=bc;bc=tmp450;}
+    id=intern450(shape);
+   }else{
    if(zero!==undefined&&(fg===bc||orig.every(function(v){return v===0;}))){fg=bc;shape=glyphs[zero];}
    else if(zero!==undefined&&orig.every(function(v){return v===255;})){bc=fg;shape=glyphs[zero];}
    else if(fg<bc){
@@ -65,15 +98,23 @@ function collect(self,args){
     if(lookup[inv.join(',')]!==undefined){var tmp=fg;fg=bc;bc=tmp;shape=inv;}
    }
    id=lookup[shape.join(',')];
+   }
+   var auditShape450=compact450?compactGlyphs450[id]:glyphs[id];
    // Verify the canonical glyph and colour pair against every source pixel.
    for(var y=0;y<8;y++)for(var x=0;x<8;x++){
     var bit=128>>x;
-    if(((orig[y]&bit)?of:ob)!==((glyphs[id][y]&bit)?fg:bc))throw Error('HI-RES pixel audit failed');
+    if(((orig[y]&bit)?of:ob)!==((auditShape450[y]&bit)?fg:bc))throw Error('HI-RES pixel audit failed');
    }
    pair[n*2]=id;pair[n*2+1]=fg*16+bc;
   }
   frames.push({pairs:pair,dur:dur,border:border});
  }
+ if(compact450){
+  planes.fill(0);
+  for(var gi450=0;gi450<compactGlyphs450.length;gi450++)for(var gy450=0;gy450<8;gy450++)
+   planes[gy450*256+gi450]=compactGlyphs450[gi450][gy450];
+ }
+ window.RICO_TEST450_MIRRORS={cells:mirrorCount450,variants:mirrorIDs450.size,patterns:compact450?compactGlyphs450.length:256,compact:compact450};
  function encode(cur,prev){
   stream.push(cur.dur,cur.border);
   var a=cur.pairs,b=prev&&prev.pairs,k=0,changed=0;
