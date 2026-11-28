@@ -64,7 +64,7 @@ The preview character remains attached to the pointer while the actual writes ta
 
 **Distinctive feature:** live painting into a moving PETSCII/character map, with a stationary brush preview, inverse-mapped writes and held-button painting in one editor workflow. We have not identified an equivalent documented workflow in the independent PETSCII editors previously reviewed; this is not a claim of a proven worldwide first.
 
-## For Susanna / Bass Cadet — start here before reading source
+## For BC — start here before reading source
 
 **This fork is two different code lineages. They are deliberately labeled and kept separate.**
 
