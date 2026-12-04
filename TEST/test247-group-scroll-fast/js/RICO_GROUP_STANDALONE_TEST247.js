@@ -57,7 +57,116 @@ function glyphs(tiles){
   }
   return out;
 }
-function readGroup(ts,holder){
+// TEST455: export-only allocation for repeated visual references.
+// Never modify the editor's group records, tile data or map cells.
+function prepare455(ed,layer,ts,state,activeBank){
+  if(state.groups.length!==1)return null;
+  var entry=state.groups[0],g=entry.g,counts=new Map();
+  if(!Array.isArray(g.cells))return null;
+  g.cells.forEach(function(c){var id=Number(c.tile);counts.set(id,(counts.get(id)||0)+1);});
+  if(!Array.from(counts.values()).some(function(n){return n>1;}))return null;
+  function fail(msg){throw new Error('TEST455: '+msg);}
+  if(entry.bank!==1||activeBank!==1||! /^(textmode|c64standard)$/.test(layer.getScreenMode())||! /^(left|right|up|down)$/.test(g.type))
+    fail('Duplicate references: first test supports BANK 1 / Standard Text Mode / circular Group Scroll only.');
+  var w=Number(g.widthTiles),h=Number(g.heightTiles),gridW=Number(ed.graphic.getGridWidth()),gridH=Number(ed.graphic.getGridHeight());
+  if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||h>32||w*h>256||g.cells.length!==w*h)fail('Invalid or incomplete group rectangle.');
+  if(!Number.isInteger(gridW)||!Number.isInteger(gridH)||gridW<1||gridH<1)fail('Invalid map dimensions.');
+  var matrix=Array.from({length:h},function(){return Array(w).fill(null);});
+  g.cells.forEach(function(c){var x=Number(c.x),y=Number(c.y),id=Number(c.tile);
+    if(!Number.isInteger(x)||!Number.isInteger(y)||!Number.isInteger(id)||x<0||x>=w||y<0||y>=h||id<0||id>255||matrix[y][x]!==null)fail('Invalid group cell.');
+    matrix[y][x]={x:x,y:y,id:id,key:y*w+x};
+  });
+  var occupied=new Set([0,32,160,255]); // conservative reserved standard codes
+  // All frames, all grid layers, both banks (conservative even if another tileset is used).
+  var layers=ed.layers.getLayers&&ed.layers.getLayers();
+  if(!Array.isArray(layers))fail('Cannot enumerate project layers safely.');
+  var foundSelected=false,gridCount=0,scanCount=0;
+  layers.forEach(function(meta){
+    var l=ed.layers.getLayerObject(meta.layerId);
+    if(!l)fail('Cannot inspect a project layer.');
+    if(l.getType&&l.getType()!=='grid')return;
+    if(typeof l.getCell!=='function'||typeof l.getGridWidth!=='function'||typeof l.getGridHeight!=='function')fail('Cannot scan a grid layer.');
+    gridCount++;if(l===layer)foundSelected=true;
+    var lw=l.getGridWidth(),lh=l.getGridHeight();
+    if(!Number.isInteger(lw)||!Number.isInteger(lh)||lw<1||lh<1)fail('Invalid layer dimensions.');
+    for(var f=0;f<ed.graphic.frames.length;f++)for(var y=0;y<lh;y++)for(var x=0;x<lw;x++){
+      var c=l.getCell({x:x,y:y,frame:f});
+      if(!c||!Number.isInteger(c.t))fail('Cannot read all map cells safely.');
+      if(c.t>=0&&c.t<256)occupied.add(c.t);
+      else if(c.t>=256)fail('Multi-bank screen codes not supported in this test.');
+      scanCount++;
+    }
+  });
+  if(!foundSelected)fail('Selected grid layer not found.');
+  // Existing standalone engine exports one grid and one frame; do not silently flatten layers.
+  if(gridCount!==1)fail('Duplicate-reference test supports one grid layer only.');
+  counts.forEach(function(n,id){occupied.add(id);});
+  var bank2=state.store.ricoCharsetBank2&&state.store.ricoCharsetBank2.tileData;
+  [ts.tileData,bank2].forEach(function(tiles){if(tiles)tiles.forEach(function(t,id){
+    if(t&&(t.props&&t.props.animated||t.data&&t.data.length>1))occupied.add(id);
+  });});
+  [1,2].forEach(function(b){(state.config['bank'+b]||[]).forEach(function(other){(other.cells||[]).forEach(function(c){occupied.add(Number(c.tile));});});});
+  var tiles=ts.tileData.slice(),copies=new Map(),allocations=[];
+  if(tiles.length<256)fail('Incomplete charset.');
+  function blank(id){var p=tiles[id]&&tiles[id].data&&tiles[id].data[0];return !!p&&p.length===64&&!p.some(Boolean);}
+  var protect=state.config.animateEmptyCharacters!==true;
+  // Allocate *every* occurrence of a repeated code. Its original is kept for unrelated map cells.
+  g.cells.forEach(function(c){var id=Number(c.tile);if(counts.get(id)<2)return;
+    var pixels=tiles[id]&&tiles[id].data&&tiles[id].data[0];if(!pixels||pixels.length!==64)fail('Missing original glyph '+id+'.');
+    var free=-1;for(var n=254;n>=1;n--)if(!occupied.has(n)){free=n;break;}
+    if(free<0)fail('Not enough unused character codes in the complete project.');
+    occupied.add(free);tiles[free]=JSON.parse(JSON.stringify(tiles[id]));
+    copies.set(Number(c.y)*w+Number(c.x),free);
+    allocations.push({source:id,copy:free,x:Number(c.x),y:Number(c.y)});
+  });
+  var screen=Array.from({length:gridH},function(_,y){return Array.from({length:gridW},function(_,x){
+    var c=layer.getCell({x:x,y:y,frame:0});return c.t;
+  });});
+  var assigned=new Map(),evidence=new Map();
+  function claim(at,slot){
+    if(!copies.has(slot.key))return;
+    // Protected blank tiles are intentionally not animated. Preserve their original screen code.
+    if(protect&&blank(slot.id))return;
+    var code=copies.get(slot.key);
+    if(assigned.has(at)&&assigned.get(at)!==code)fail('Ambiguous repeated character at map x='+at%gridW+', y='+Math.floor(at/gridW)+'.');
+    assigned.set(at,code);evidence.set(slot.id,(evidence.get(slot.id)||0)+1);
+  }
+  // Match contextual strips or full rectangles. Mirrored arrangement is supported by reversing
+  // the scan, not by changing any glyph pixels. Require at least one unique code as an anchor.
+  function scan(pattern){
+    if(!pattern.some(function(p){return counts.get(p.id)===1;})||!pattern.some(function(p){return copies.has(p.key);}))return;
+    var minX=Math.min.apply(null,pattern.map(function(p){return p.x;})),maxX=Math.max.apply(null,pattern.map(function(p){return p.x;}));
+    var minY=Math.min.apply(null,pattern.map(function(p){return p.y;})),maxY=Math.max.apply(null,pattern.map(function(p){return p.y;}));
+    [1,-1].forEach(function(dx){[1,-1].forEach(function(dy){
+      if(maxX===minX&&dx<0||maxY===minY&&dy<0)return;
+      var offsets=pattern.map(function(p){return {slot:p,x:dx===1?p.x-minX:maxX-p.x,y:dy===1?p.y-minY:maxY-p.y};});
+      for(var y=0;y+maxY-minY<gridH;y++)for(var x=0;x+maxX-minX<gridW;x++){
+        if(offsets.every(function(o){return screen[y+o.y][x+o.x]===o.slot.id;}))offsets.forEach(function(o){claim((y+o.y)*gridW+x+o.x,o.slot);});
+      }
+    });});
+  }
+  scan([].concat.apply([],matrix));
+  function trim(line){
+    // Only trim edge blanks if the existing Group Animate protection is ON.
+    if(protect){while(line.length&&blank(line[0].id))line.shift();while(line.length&&blank(line[line.length-1].id))line.pop();}
+    return line;
+  }
+  matrix.forEach(function(r){scan(trim(r.slice()));});
+  for(var x=0;x<w;x++)scan(trim(matrix.map(function(r){return r[x];})));
+  var unmatched={};
+  for(var y=0;y<gridH;y++)for(var x=0;x<gridW;x++){
+    var id=screen[y][x];if(counts.get(id)>1&&!(protect&&blank(id))&&!assigned.has(y*gridW+x))unmatched[id]=(unmatched[id]||0)+1;
+  }
+  Object.keys(unmatched).forEach(function(id){if(!evidence.has(Number(id)))fail('No unambiguous pattern found for repeated code '+id+'.');});
+  var cloned=Object.assign({},g,{cells:g.cells.map(function(c){var key=Number(c.y)*w+Number(c.x);return Object.assign({},c,{tile:copies.has(key)?copies.get(key):Number(c.tile)});})});
+  var nextState=Object.assign({},state,{groups:[{bank:entry.bank,g:cloned}]});
+  var plan={mode:'TEST455-EXPORT-ONLY',allocations:allocations,scannedCells:scanCount,remappedCells:assigned.size,unmatchedUnchanged:unmatched};
+  window.RICO_TEST455_LAST_PLAN=plan;
+  console.log('[TEST455]',plan);
+  return {state:nextState,tiles:tiles,assigned:assigned,gridW:gridW,plan:plan};
+}
+
+function readGroup(ts,holder,overrideTiles){
   var groups=holder.groups,store=holder.store;
   if(groups.length!==1)throw new Error('TEST246: hay '+groups.length+' grupos activos. Este exportador independiente aún no planifica varios grupos simultáneos.');
   var bank=groups[0].bank,g=groups[0].g;
@@ -73,7 +182,7 @@ function readGroup(ts,holder){
   var standard=/^(up|down|pingpong-up|pingpong-down)$/.test(g.type);
   var pixels=(rawPixels===null||rawPixels===undefined)?(standard?((w===2&&h===8&&ticks===1)?1:2):4):Number(rawPixels);
   if(!Number.isInteger(pixels)||pixels<1||pixels>8)throw new Error('TEST246: píxeles por tick fuera del rango 1..8.');
-  var bank1=ts.tileData,bank2=store.ricoCharsetBank2&&store.ricoCharsetBank2.tileData;
+  var bank1=overrideTiles||ts.tileData,bank2=store.ricoCharsetBank2&&store.ricoCharsetBank2.tileData;
   var tiles=bank===1?bank1:bank2;
   if(!tiles||tiles.length<256)throw new Error('TEST246: falta BANK '+bank+'.');
   var cells=Array.from({length:w},function(){return Array(h).fill(-1);});
@@ -109,20 +218,25 @@ function build(self){
   var ed=self.editor,graphic=ed.graphic,frames=graphic.frames,layer=getLayer(ed),ts=getTS(ed);
   if(frames.length!==1)throw new Error('TEST246: para exportar el grupo sin Map Scroll, todavía falta integrar la transición entre varios frames.');
   if(ts.getTileWidth()!==8||ts.getTileHeight()!==8)throw new Error('TEST246: Charset C64 requiere caracteres de 8x8.');
-  var state=groupsFrom(ts),group=readGroup(ts,state),windowCfg=getWindow(ed);
+  var state=groupsFrom(ts),windowCfg=getWindow(ed);
+  window.RICO_TEST455_LAST_PLAN=null;
+  var activeBank=Number(frames[0].charsetBank)===2?2:1;
+  var prepared=prepare455(ed,layer,ts,state,activeBank);
+  if(prepared)state=prepared.state;
+  var group=readGroup(ts,state,prepared&&prepared.tiles);
   var perfect=/^pingpong-/.test(state.groups[0].g.type);
   var sw=Number(graphic.getGridWidth()),sh=Number(graphic.getGridHeight());
   var wx=Number(windowCfg.x)||0,wy=Number(windowCfg.y)||0;
   if(sw===40&&sh===25){wx=0;wy=0;}
   if(wx<0||wy<0||wx+40>sw||wy+25>sh)throw new Error('TEST246: la ventana de exportación 40x25 debe estar dentro del Screen original.');
   var rawBank2=state.store.ricoCharsetBank2&&state.store.ricoCharsetBank2.tileData;
-  var bank1=glyphs(ts.tileData),bank2=rawBank2?glyphs(rawBank2):bank1;
-  var activeBank=Number(frames[0].charsetBank)===2?2:1;
+  var bank1=glyphs(prepared?prepared.tiles:ts.tileData),bank2=rawBank2?glyphs(rawBank2):bank1;
   if(perfect){var base=activeBank===2?bank2:bank1;bank1=new Uint8Array(base);bank2=new Uint8Array(base);}
   var map=[],colors=[];
   for(var y=0;y<25;y++)for(var x=0;x<40;x++){
     var cell=layer.getCell({x:wx+x,y:wy+y,frame:0})||{};
-    map.push((Number(cell.t)||0)&255);
+    var key=(wy+y)*(prepared?prepared.gridW:sw)+wx+x;
+    map.push(prepared&&prepared.assigned.has(key)?prepared.assigned.get(key):(Number(cell.t)||0)&255);
     colors.push((Number(cell.fc)||0)&15);
   }
   var bg=Number(layer.getBackgroundColor(0))&15,border=Number(layer.getBorderColor(0))&15;
@@ -145,6 +259,7 @@ function build(self){
       direction:originalGroupType,reason:next&&next.reason||'Sin datos de remapeo'};
     console.warn('[TEST247 FALLBACK]',window.RICO_TEST247_LAST_PLAN);
   }
+  if(prepared)throw new Error('TEST455: fast scroll remap unavailable; export stopped to protect the project. '+(window.RICO_TEST247_LAST_PLAN&&window.RICO_TEST247_LAST_PLAN.reason||''));
   // TEST246 screen remap: prefer the four pre-shifted fonts and change only
   // screen references; no per-tick glyph-buffer copy for eligible groups.
   if(perfect&&group.pixels===8&&window.RICO_TEST246_SCREEN_REMAP){
@@ -313,6 +428,6 @@ ToPRGAdv.prototype.createPRG=function(args){
     return false;
   }
 };
-window.RICO_TEST247_STANDALONE={build:build,readGroup:readGroup,isStandalone:isStandalone};
-console.log('[RICO TEST246] Group-only PRG engine with remapped screens loaded; no Map Scroll required');
+window.RICO_TEST247_STANDALONE={build:build,readGroup:readGroup,isStandalone:isStandalone,prepare455:prepare455};
+console.log('[RICO TEST455] Group-only engine with export-only duplicate reference allocation loaded');
 })();
