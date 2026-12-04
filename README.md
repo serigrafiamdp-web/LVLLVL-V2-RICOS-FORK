@@ -59,8 +59,8 @@ Updated: December 4, 2026.
 | **Frames Ping Pong** | Play compatible frame sequences forward and backward without changing the original artwork. |
 | **SID Integration** | Include SID music in supported native export paths. |
 | **64tass Export (experimental)** | Produce assembly and supporting assets for inspection and external rebuilding. |
-| **Smart Character Allocation (local experiment)** | Resolve repeated character references in a rectangular animated group using otherwise unused export-only glyph slots. |
-| **Map Scroll Color Synchronization (local experiment)** | Prepare the next viewport and its color data together to reduce color mismatches and motion artifacts on larger maps. |
+| **Smart Character Allocation (experimental branch)** | Resolve repeated character references in a rectangular animated group using otherwise unused export-only glyph slots. |
+| **Map Scroll Color Synchronization (experimental branch)** | Prepare the next viewport and its color data together to reduce color mismatches and motion artifacts on larger maps. |
 
 Features describe creative workflows, not a claim that every possible combination is supported. Some capabilities are inherited from James, some are RICO extensions, and others are under active development. See the scope and validation notes below.
 
@@ -98,7 +98,7 @@ Group Animate treats a group of tiles as a continuous pixel surface. Multiple ap
 
 The export-only allocator scans the full project map and reserves occupied and animated codes before selecting an available slot. When a rectangular animation group contains a repeated reference, the exporter can copy the glyph into a free slot and remap only matching map cells. The original JSON, charset and BC GROUP remain unchanged.
 
-The current local experiment handles one rectangular group, one frame and one grid layer in BANK 1 Standard Text Mode, with circular cardinal scrolling and no Map Scroll. Pattern matching can recognize reversed layouts; ambiguous matches or insufficient free slots stop the export rather than guessing. This does not yet enable two separate independent animation groups, ECM, multiple frames or simultaneous Map Scroll.
+The current experimental implementation handles one rectangular group, one frame and one grid layer in BANK 1 Standard Text Mode, with circular cardinal scrolling and no Map Scroll. Pattern matching can recognize reversed layouts; ambiguous matches or insufficient free slots stop the export rather than guessing. This does not yet enable two separate independent animation groups, ECM, multiple frames or simultaneous Map Scroll.
 
 Assembly checks passed for 32 reconstructed cases; actual C64/VICE rendering remains unverified.
 
@@ -106,7 +106,7 @@ Assembly checks passed for 32 reconstructed cases; actual C64/VICE rendering rem
 
 Map Scroll separates the source artwork, Scroll Area and visible Window. The editor can preview different directions, pixel steps and tick timing without changing the source map. Native export requires additional coordination of VIC-II fine scrolling, screen memory and color memory.
 
-The new local experiment prepares a complete next screen and its color shadow before committing a coarse scroll step. It uses double-buffered screen data and row-ordered Color RAM updates to avoid showing new character codes with old colors. If preparation is incomplete, it holds the current phase rather than displaying a partially updated screen.
+The new experimental implementation prepares a complete next screen and its color shadow before committing a coarse scroll step. It uses double-buffered screen data and row-ordered Color RAM updates to avoid showing new character codes with old colors. If preparation is incomplete, it holds the current phase rather than displaying a partially updated screen.
 
 Current scope: single-frame Standard Text Mode, BANK 1, 40×25 Window, larger wrapped Scroll Area, PAL, eight directions and 1–8 pixels per step. No Group Animate, individual glyph animation, SID, ECM or ping-pong in this experimental route. All 64 assemblies passed and 1,200 coarse commits were checked in an instruction-level CPU harness; this is not proof of VIC-II raster timing or smooth playback in VICE. Visual validation is pending.
 
@@ -127,10 +127,12 @@ FreeStyle is intended to provide an independent image/video import workspace, le
 | BC MODE / BC GROUP | Original workflow maintainer PASS; native toolbar revision included in the release update, full browser retest pending. |
 | Frame Ripper / PETSCII Lathe | Maintainer-confirmed workflows, subject to supported modes. |
 | ECM / HI-RES, Loop and Ping Pong | VICE PASS for documented example projects; not every combination. |
-| Smart Character Allocation | Local experimental patch; assembly checks passed, VICE pending. |
-| Map Scroll Color Synchronization | Local experimental patch; assembly and CPU checks passed, VIC-II/VICE validation pending. |
+| Smart Character Allocation | Available on the [experimental branch](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/tree/experimental/character-allocation-map-sync); assembly checks passed, VICE pending. |
+| Map Scroll Color Synchronization | Available on the [experimental branch](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/tree/experimental/character-allocation-map-sync); assembly and CPU checks passed, VIC-II/VICE validation pending. |
 | FreeStyle | Local import prototype; not in live distribution. MP4/audio roadmap only. |
 | 64tass | Experimental external rebuild path; not universally verified. |
+
+The two experimental export engines are preserved in a [separate development branch](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/tree/experimental/character-allocation-map-sync). They are not enabled on the public GitHub Pages build until visual validation. The native BC toolbar is included in the public distribution.
 
 ## Technical documentation and provenance
 
