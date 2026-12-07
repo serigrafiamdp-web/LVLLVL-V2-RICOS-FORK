@@ -36,7 +36,7 @@
   function palettes(ed){return ed&&ed.tools&&ed.tools.drawTools?[ed.tools.drawTools.tilePalette,ed.sideTilePalette].filter(Boolean):[];}
   function active(ed){return !!(ed && ed.sideTilePalette && ed.sideTilePalette.tilePaletteDisplay && ed.sideTilePalette.tilePaletteDisplay.charPaletteMapType===ID);}
   function map(){var width=Math.max.apply(null,rows.map(function(r){return r.length;}));return rows.map(function(r){var a=r.slice();while(a.length<width)a.push(false);return a;});}
-  function setEnabled(v){enabled=!!v;var b=document.getElementById('ricoBCMode453');if(b)b.checked=enabled;}
+  function setEnabled(v){if(v)colorSet(false);enabled=!!v;var b=document.getElementById('ricoBCMode453');if(b)b.checked=enabled;}
   function status(){var el=document.getElementById('ricoBCWrap453'), ed=editor();if(el){el.title=enabled?(supported(ed,tileSet(ed))?'Wheel selects characters; zoom disabled — '+names[row]+' '+(col+1)+'/'+rows[row].length:'Zoom disabled — BC character selection requires 8x8, 256-character standard text mode'):'Mouse wheel zooms normally';}}
   function current(ed){var t=ed.currentTile.getTiles();return t&&t[0]&&t[0][0];}
   function locate(code){if(rows[row]&&rows[row][col]===code)return true;for(var y=0;y<rows.length;y++){var x=rows[y].indexOf(code);if(x!==-1){row=y;col=x;return true;}}return false;}
@@ -103,5 +103,129 @@
     return r;
   };
   window.RICO_BC_TEST456=window.RICO_BC_TEST454=window.RICO_BC_TEST453={getRows:function(){return rows.map(function(r){return r.slice();});},getPosition:function(){return {row:row,col:col,enabled:enabled};},refresh:refreshUI};
+  // TEST458 — native COLOR MODE; cell-only recoloring, independent of the pencil state.
+  var colorMode=false, colorIndex=0, stroke=null, passView=null;
+  var colorNames=['Black','White','Red','Cyan','Purple','Green','Blue','Yellow','Orange','Brown','Light red','Dark gray','Gray','Light green','Light blue','Light gray'];
+  function colorLayer(ed){
+    if(!ed||!ed.layers||!ed.graphic||ed.graphic.getType()==='sprite')return null;
+    var l=ed.layers.getSelectedLayerObject();
+    if(!l||l.getType()!=='grid'||l.getColorPerMode()!=='cell'||l.getBlockModeEnabled()||! /^(textmode|c64standard)$/.test(l.getScreenMode()))return null;
+    var p=ed.colorPaletteManager.getCurrentColorPalette();
+    if(!p||typeof p.getColorCount!=='function'||p.getColorCount()!==16)return null;
+    return l;
+  }
+  function colorUI(){
+    var ed=editor(),c=document.getElementById('ricoColorMode458'),s=document.getElementById('ricoColorIndex458'),w=document.getElementById('ricoColorWrap458');
+    if(c)c.checked=colorMode;
+    if(w)w.title=colorMode?'Wheel: color 0–15; left: foreground; right: background; select another character to exit':'COLOR MODE — 16-color Text Mode, per-cell recoloring';
+    if(!s)return;
+    s.textContent=colorMode?String(colorIndex):'--';
+    var p=ed&&ed.colorPaletteManager&&ed.colorPaletteManager.getCurrentColorPalette();
+    var hex=colorMode&&p&&p.getHexString? p.getHexString(colorIndex):null;
+    s.style.backgroundColor=hex?'#'+hex:'transparent';
+    var rgb=hex?parseInt(hex,16):0;
+    s.style.color=hex?(((rgb>>16)*299+((rgb>>8)&255)*587+(rgb&255)*114)>128000?'#000':'#fff'):'';
+    s.title=colorMode?colorIndex+' — '+colorNames[colorIndex]:'COLOR MODE inactive';
+  }
+  function colorFinish(){
+    var h=stroke;stroke=null;
+    if(h)h.ed.history.endEntry();
+  }
+  function colorSet(v){
+    var ed=editor();
+    if(v&&!colorLayer(ed)){
+      colorMode=false;colorFinish();colorUI();
+      if(window.alert)window.alert('COLOR MODE requires a 16-color Text Mode grid with Color Per Cell and Block Mode off.');
+      return;
+    }
+    if(!v){colorFinish();colorMode=false;colorUI();return;}
+    if(colorMode){colorUI();return;}
+    setEnabled(false);status(); // BC MODE and COLOR MODE are mutually exclusive.
+    var tools=ed.tools.drawTools;
+    if(tools.tool!=='pen')tools.setDrawTool('pen');
+    var c=Number(ed.currentTile.color);colorIndex=Number.isInteger(c)&&c>=0&&c<16?c:0;
+    colorMode=true;
+    if(ed.grid&&ed.grid.grid2d)ed.grid.grid2d.setCursorEnabled(false);
+    colorUI();
+  }
+  var colorNativeInit=DrawTools.prototype.initToolSettingEvents;
+  DrawTools.prototype.initToolSettingEvents=function(){var r=colorNativeInit.apply(this,arguments);colorUI();return r;};
+  var colorNativeTool=DrawTools.prototype.setDrawTool;
+  DrawTools.prototype.setDrawTool=function(tool){if(colorMode&&tool!=='pen')colorSet(false);return colorNativeTool.apply(this,arguments);};
+  var colorNativeTiles=CurrentTile.prototype.setTiles;
+  CurrentTile.prototype.setTiles=function(){
+    var before=colorMode?JSON.stringify(this.characters):null;
+    var r=colorNativeTiles.apply(this,arguments);
+    if(colorMode&&before!==JSON.stringify(this.characters))colorSet(false);
+    return r;
+  };
+  document.addEventListener('change',function(e){if(e.target&&e.target.id==='ricoColorMode458')colorSet(e.target.checked);});
+  var vp=GridView2d.prototype,colorWheel=vp.mouseWheel,colorDown=vp.mouseDown,colorMove=vp.mouseMove,colorUp=vp.mouseUp,colorMenu=vp.contextMenu,colorLeave=vp.mouseLeave;
+  function consume(e){e.preventDefault();e.stopPropagation();if(e.stopImmediatePropagation)e.stopImmediatePropagation();}
+  function hit(v,e){
+    var r=v.canvas.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+    if(x<0||y<0||x>=v.width-v.vScrollBarWidth||y>=v.height-v.hScrollBarHeight)return null;
+    return {x:x,y:y,cell:v.xyToCell(x,y)};
+  }
+  function sameContext(h){return colorMode&&colorLayer(h.ed)===h.layer&&h.ed.graphic.getCurrentFrame()===h.frame;}
+  function paintCell(h,x,y){
+    if(x<0||y<0||x>=h.layer.getGridWidth()||y>=h.layer.getGridHeight())return false;
+    var c=h.layer.getCell({x:x,y:y,frame:h.frame});if(!c||!Number.isInteger(c.t))return false;
+    if((h.button===0?c.fc:c.bc)===colorIndex)return false;
+    // Supply the original tile and all orientation fields: setCell's defaults come from the brush.
+    h.layer.setCell({x:x,y:y,z:0,frame:h.frame,t:c.t,fc:h.button===0?colorIndex:c.fc,bc:h.button===2?colorIndex:c.bc,fh:c.fh===undefined?0:c.fh,fv:c.fv===undefined?0:c.fv,rx:c.rx===undefined?0:c.rx,ry:c.ry===undefined?0:c.ry,rz:c.rz===undefined?0:c.rz});
+    return true;
+  }
+  function paint(v,p){
+    var h=stroke;if(!h||h.view!==v)return;
+    if(!sameContext(h)){colorFinish();return;}
+    if(!p||!p.cell||!Number.isInteger(p.cell.x)||!Number.isInteger(p.cell.y)||p.cell.x<0||p.cell.y<0||p.cell.x>=h.layer.getGridWidth()||p.cell.y>=h.layer.getGridHeight()){h.last=null;return;}
+    var x=p.cell.x,y=p.cell.y,changed=false,last=h.last;
+    // Interpolate static strokes; never connect across the moving-map wrap seam.
+    if(last&&!v.__rico440Pointer){
+      var x0=last.x,y0=last.y,dx=Math.abs(x-x0),dy=-Math.abs(y-y0),sx=x0<x?1:-1,sy=y0<y?1:-1,err=dx+dy;
+      while(true){changed=paintCell(h,x0,y0)||changed;if(x0===x&&y0===y)break;var e2=2*err;if(e2>=dy){err+=dy;x0+=sx;}if(e2<=dx){err+=dx;y0+=sy;}}
+    }else changed=paintCell(h,x,y);
+    h.last={x:x,y:y};
+    if(changed)v.draw();
+  }
+  vp.mouseWheel=function(e){
+    if(!colorMode)return colorWheel.apply(this,arguments);
+    consume(e);if(!colorLayer(this.editor)){colorSet(false);return;}
+    var dy=typeof e.deltaY==='number'?e.deltaY:-(e.wheelDelta||0);
+    if(dy){colorIndex=(colorIndex+(dy>0?1:15))%16;colorUI();}
+  };
+  vp.mouseDown=function(e){
+    if(!colorMode)return colorDown.apply(this,arguments);
+    if(!colorLayer(this.editor)){colorSet(false);return colorDown.apply(this,arguments);}
+    if(e.button===1||(e.button===0&&(e.ctrlKey||e.metaKey))){passView=this;return colorDown.apply(this,arguments);}
+    var p=hit(this,e);
+    if(!p){if(e.button===2){consume(e);return;}passView=this;return colorDown.apply(this,arguments);}
+    if(e.button!==0&&e.button!==2)return;
+    consume(e);colorFinish();
+    var ed=this.editor,l=colorLayer(ed);
+    this.buttons=0;this.leftMouseUp=true;this.mouseIsDown=false;
+    ed.grid.grid2d.setCursorEnabled(false);
+    stroke={view:this,ed:ed,layer:l,frame:ed.graphic.getCurrentFrame(),button:e.button,last:null};
+    ed.history.startEntry(e.button===0?'Colorize foreground':'Colorize background');paint(this,p);
+  };
+  vp.mouseMove=function(e){
+    if(passView===this||!colorMode)return colorMove.apply(this,arguments);
+    if(!stroke||stroke.view!==this){this.editor.grid.grid2d.setCursorEnabled(false);return;}
+    if(typeof e.buttons==='number'&&!(e.buttons&(stroke.button===0?1:2))){colorFinish();return;}
+    consume(e);paint(this,hit(this,e));
+  };
+  vp.mouseUp=function(e){
+    if(passView===this){passView=null;return colorUp.apply(this,arguments);}
+    if(!colorMode&&!stroke&&!e.__ricoColorRelease458)return colorUp.apply(this,arguments);
+    colorFinish();this.buttons=0;this.leftMouseUp=true;this.mouseIsDown=false;consume(e);
+  };
+  vp.contextMenu=function(e){if(colorMode){consume(e);return;}return colorMenu.apply(this,arguments);};
+  vp.mouseLeave=function(){if(stroke&&stroke.view===this)stroke.last=null;return colorLeave.apply(this,arguments);};
+  window.addEventListener('mouseup',function(e){if(stroke){e.__ricoColorRelease458=true;colorFinish();}if(passView&&!UI.getMouseIsCaptured())passView=null;},true);
+  window.addEventListener('blur',function(){colorFinish();});
+  window.RICO_COLOR_MODE={getState:function(){return {enabled:colorMode,index:colorIndex};},setEnabled:colorSet};
+  console.info('[TEST458] Native COLOR MODE — wheel, foreground and background brush');
+
   console.info('[TEST456] BC GROUP / BC MODE — native toolbar');
 })();
