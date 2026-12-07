@@ -176,6 +176,25 @@
     h.layer.setCell({x:x,y:y,z:0,frame:h.frame,t:c.t,fc:h.button===0?colorIndex:c.fc,bc:h.button===2?colorIndex:c.bc,fh:c.fh===undefined?0:c.fh,fv:c.fv===undefined?0:c.fv,rx:c.rx===undefined?0:c.rx,ry:c.ry===undefined?0:c.ry,rz:c.rz===undefined?0:c.rz});
     return true;
   }
+  // TEST459: use the native movable mirror axes, but recolor each target's own glyph.
+  // Never use Grid2d.setMirrorCells here: it copies/transforms the source glyph.
+  function paintMirrored(h,x,y){
+    var tools=h.ed.tools.drawTools;
+    var xs=[x],ys=[y];
+    if(tools.mirrorH&&Number.isFinite(tools.mirrorHX)){
+      var mx=2*tools.mirrorHX-x-1;
+      if(Number.isInteger(mx)&&mx!==x&&mx>=0&&mx<h.layer.getGridWidth())xs.push(mx);
+    }
+    if(tools.mirrorV&&Number.isFinite(tools.mirrorVY)){
+      var my=2*tools.mirrorVY-y-1;
+      if(Number.isInteger(my)&&my!==y&&my>=0&&my<h.layer.getGridHeight())ys.push(my);
+    }
+    var changed=false;
+    for(var j=0;j<ys.length;j++)for(var i=0;i<xs.length;i++){
+      changed=paintCell(h,xs[i],ys[j])||changed;
+    }
+    return changed;
+  }
   function paint(v,p){
     var h=stroke;if(!h||h.view!==v)return;
     if(!sameContext(h)){colorFinish();return;}
@@ -184,8 +203,8 @@
     // Interpolate static strokes; never connect across the moving-map wrap seam.
     if(last&&!v.__rico440Pointer){
       var x0=last.x,y0=last.y,dx=Math.abs(x-x0),dy=-Math.abs(y-y0),sx=x0<x?1:-1,sy=y0<y?1:-1,err=dx+dy;
-      while(true){changed=paintCell(h,x0,y0)||changed;if(x0===x&&y0===y)break;var e2=2*err;if(e2>=dy){err+=dy;x0+=sx;}if(e2<=dx){err+=dx;y0+=sy;}}
-    }else changed=paintCell(h,x,y);
+      while(true){changed=paintMirrored(h,x0,y0)||changed;if(x0===x&&y0===y)break;var e2=2*err;if(e2>=dy){err+=dy;x0+=sx;}if(e2<=dx){err+=dx;y0+=sy;}}
+    }else changed=paintMirrored(h,x,y);
     h.last={x:x,y:y};
     if(changed)v.draw();
   }
@@ -225,7 +244,7 @@
   window.addEventListener('mouseup',function(e){if(stroke){e.__ricoColorRelease458=true;colorFinish();}if(passView&&!UI.getMouseIsCaptured())passView=null;},true);
   window.addEventListener('blur',function(){colorFinish();});
   window.RICO_COLOR_MODE={getState:function(){return {enabled:colorMode,index:colorIndex};},setEnabled:colorSet};
-  console.info('[TEST458] Native COLOR MODE — wheel, foreground and background brush');
+  console.info('[TEST459] Native COLOR MODE — foreground/background and movable mirror axes');
 
   console.info('[TEST456] BC GROUP / BC MODE — native toolbar');
 })();
