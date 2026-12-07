@@ -6,7 +6,7 @@ An experimental creative environment built on [James's original LVLLVL](https://
 
 **[Launch the online editor](https://serigrafiamdp-web.github.io/LVLLVL-V2-RICOS-FORK/)** · **[Live distribution](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/tree/gh-pages)** · **[Previous detailed documentation](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/5261e1048d2a23e116d1f9555ffdb64eab936b57/README.md)**
 
-Updated: December 4, 2026.
+Updated: December 7, 2026.
 
 ## Features at a glance
 
@@ -15,6 +15,7 @@ Updated: December 4, 2026.
 | Feature | What it lets you do |
 | --- | --- |
 | **BC MODE** | Use the mouse wheel to select characters without moving the drawing cursor. Disable it to restore normal zoom. |
+| **COLOR MODE** | Cycle through 16 colors with the mouse wheel; recolor foreground and background independently, including mirrored cells, without replacing characters. |
 | **BC GROUP** | Browse ordered families of fills, lines, shades and edges. A character may appear in several families without changing its actual code. |
 | **Dual Charset Banks** | Work with two independent sets of 256 characters, with a total editing workspace of 512 glyphs and bank selection per frame. |
 | **Remix Tileset** | Combine and replace character patterns across banks and different character sets, including shifted variants. |
@@ -76,6 +77,20 @@ BC GROUP is an ordered visual index, not a rearranged character set. A full bloc
 
 The original wheel workflow was confirmed by the maintainer locally and online. Native-toolbar changes have passed isolated lifecycle checks; complete browser verification of this revision is still required.
 
+### COLOR MODE — cell recoloring with symmetry
+
+Enable **COLOR MODE** in the drawing toolbar beside **BC MODE**. The mouse wheel cycles through the 16 C64 color indices (0–15), wrapping at both ends. The small color indicator displays the selected index and swatch. Left-click paints the foreground; right-click paints the background. Hold either button and move the pointer to recolor continuously.
+
+Unlike ordinary character drawing, this mode changes only the selected color channel of each existing cell. Character codes, glyph shapes, rotation, orientation and the other color channel remain unchanged. A stroke is recorded in the normal Undo history.
+
+**Mirror H and Mirror V** apply to both foreground and background painting, including custom mirror-axis positions. Enable both to recolor the four reflected positions. Each target retains its own original glyph: symmetry replicates the color, not the character.
+
+COLOR MODE and BC MODE are mutually exclusive. Turning either mode on turns the other off. Selecting a different character automatically exits COLOR MODE; selecting another drawing tool also exits it. With both modes off, the mouse wheel controls normal zoom.
+
+The current scope is a 16-color Text Mode or C64 Standard grid with Color Per Cell and Block Mode off. Per-cell backgrounds can be edited in Text Mode without switching the document to native ECM. Hardware export remains subject to the existing C64 display-mode constraints; native ECM editing and export engines are not changed by this feature.
+
+Maintainer PASS for the original recoloring workflow and the subsequent mirror correction (December 7, 2026). Moving the mirror axes while COLOR MODE is active has not been separately verified.
+
 ### Rico's Frame Ripper
 
 Go to **Import → Rico's Frame Ripper**, load a compatible PRG into the integrated emulator, navigate to a character-based scene and choose **Capture → New Frame**. Repeat to build a sequence of editable frames.
@@ -124,6 +139,7 @@ FreeStyle is intended to provide an independent image/video import workspace, le
 
 | Area | Status |
 | --- | --- |
+| COLOR MODE | Maintainer PASS for recoloring and Mirror H/V; included in the public build. |
 | BC MODE / BC GROUP | Original workflow maintainer PASS; native toolbar revision included in the release update, full browser retest pending. |
 | Frame Ripper / PETSCII Lathe | Maintainer-confirmed workflows, subject to supported modes. |
 | ECM / HI-RES, Loop and Ping Pong | VICE PASS for documented example projects; not every combination. |
