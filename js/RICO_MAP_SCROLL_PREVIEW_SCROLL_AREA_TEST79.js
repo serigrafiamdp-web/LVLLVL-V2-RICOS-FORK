@@ -113,7 +113,7 @@ function activeHit440(view){
 }
 function pencilTool440(view){
   var t=view.editor&&view.editor.tools&&view.editor.tools.drawTools;
-  return t&&(t.tool==='pen'||t.tool==='block'||t.tool==='erase'||t.tool==='eyedropper');
+  return t&&(t.tool==='pen'||t.tool==='block'||t.tool==='erase'||t.tool==='eyedropper'||t.tool==='charpixel');
 }
 function sourceAxis440(pixel,origin,size,wrap){
   var d=pixel-origin;
@@ -132,8 +132,18 @@ function cellAt440(m,x,y){
   var px=m.areaX+u*m.areaW/m.surfaceW,py=m.areaY+v*m.areaH/m.surfaceH;
   var cx=Math.floor(px/m.cellW),cy=Math.floor(py/m.cellH);
   if(cx<0||cy<0||cx>=m.cols||cy>=m.rows)return false;
-  return {x:cx,y:cy,z:0,pixelX:Math.floor(px-cx*m.cellW),pixelY:Math.floor(py-cy*m.cellH)};
+  return {x:cx,y:cy,z:0,pixelX:Math.floor(px-cx*m.cellW),pixelY:Math.floor(py-cy*m.cellH),
+    localX:px-cx*m.cellW,localY:py-cy*m.cellH};
 }
+/* TEST460 — Char Pixel shares the compositor's inverse transform, including subcells. */
+function charTool460(v){var t=v.editor&&v.editor.tools&&v.editor.tools.drawTools;return t&&t.tool==='charpixel'?t.pixelCharacterDraw:null;}
+function quadrant460(m,c,hp,vp){
+  if(!c||!(hp>0)||!(vp>0))return false;
+  var x=Math.min(hp-1,Math.floor(c.pixelX*hp/m.cellW));
+  var y=m.cellH===20&&vp===3?(c.pixelY<6?0:c.pixelY<14?1:2):Math.min(vp-1,Math.floor(c.pixelY*vp/m.cellH));
+  return {x:x,y:y,z:0};
+}
+function charKey460(v,m,c){var t=charTool460(v),q=t&&quadrant460(m,c,t.hPixels,t.vPixels);return q?c.x+':'+c.y+':'+q.x+':'+q.y+':'+t.mode:null;}
 if(typeof GridView2d!=='undefined'){
   var nativeXY440=GridView2d.prototype.xyToCell;
   GridView2d.prototype.xyToCell=function(x,y,getPixel){
@@ -150,6 +160,26 @@ if(typeof GridView2d!=='undefined'){
     if(getPixel){f.pixelX=cell.pixelX;f.pixelY=cell.pixelY;}
     return f;
   };
+  var nativeCharXY460=GridView2d.prototype.xyToCharPixel;
+  GridView2d.prototype.xyToCharPixel=function(x,y,hp,vp){
+    var m=activeHit440(this);
+    if(!m||!charTool460(this))return nativeCharXY460.apply(this,arguments);
+    this.__rico440Pointer={x:x,y:y};
+    return quadrant460(m,cellAt440(m,x,y),hp,vp);
+  };
+  if(typeof PixelCharacterDraw!=='undefined'){
+    var nativeUpdateCursor460=PixelCharacterDraw.prototype.updateCursor;
+    PixelCharacterDraw.prototype.updateCursor=function(v,x,y){
+      var m=activeHit440(v);
+      if(!m||!charTool460(v))return nativeUpdateCursor460.apply(this,arguments);
+      v.__rico440Pointer={x:x,y:y};
+      var c=cellAt440(m,x,y),key=charKey460(v,m,c);
+      if(!key){v.__rico460CursorKey=null;v.editor.grid.setCursorEnabled(false);return;}
+      // Native preview only when its source cell and quadrant still match the displayed map.
+      v.__rico460CursorKey=key;
+      return nativeUpdateCursor460.apply(this,arguments);
+    };
+  }
   // Do not connect opposite map edges with an accidental long line when
   // the running scroll wraps during a continuous pencil stroke.
   var nativeLine440=GridView2d.prototype.drawLineWithCursor;
@@ -176,7 +206,7 @@ function stopHeld441(view){
 }
 function paintTool441(view){
   var t=view.editor&&view.editor.tools&&view.editor.tools.drawTools;
-  return t&&(t.tool==='pen'||t.tool==='block');
+  return t&&(t.tool==='pen'||t.tool==='block'||t.tool==='charpixel');
 }
 function plain441(e){return e&&!e.altKey&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey;}
 function down441(view){
@@ -189,10 +219,20 @@ function paintHeld441(g){
   if(!h)return;
   var v=h.view,m=activeHit440(v);
   if(h.graphic!==g||!m||m.frame!==h.frame||m.layer!==h.layer||
-      !paintTool441(v)||!down441(v)){stopHeld441(v);return;}
+      !paintTool441(v)||!down441(v)||h.tool!==v.editor.tools.drawTools.tool){stopHeld441(v);return;}
   if(pause79.paused)return;
   var c=cellAt440(m,h.x,h.y);
   v.__rico440Pointer={x:h.x,y:h.y};
+  if(charTool460(v)){
+    var key=charKey460(v,m,c);
+    if(key===h.charKey)return;
+    h.charKey=key;
+    if(!key){v.__rico460CursorKey=null;v.editor.grid.setCursorEnabled(false);return;}
+    // Reuse the native Char Pixel stroke, including Draw/Erase, mirrors and Undo.
+    // Do not interpolate across wrap seams; sample the actual passing quadrant.
+    nativeMove441.call(v,c,h.x,h.y,{altKey:false,ctrlKey:false,metaKey:false,shiftKey:false});
+    return;
+  }
   if(!c){
     if(v.lastCursorX!==false||v.lastCursorY!==false)
       nativeMove441.call(v,false,h.x,h.y,{altKey:false,ctrlKey:false,metaKey:false,shiftKey:false});
@@ -215,13 +255,13 @@ if(typeof GridView2d!=='undefined'){
     var m=activeHit440(this),eligible=m&&cell&&paintTool441(this)&&down441(this)&&plain441(event);
     var r=nativeStart441.apply(this,arguments);
     if(eligible&&down441(this))
-      held441={view:this,graphic:m.graphic,frame:m.frame,layer:m.layer,x:x,y:y};
+      held441={view:this,graphic:m.graphic,frame:m.frame,layer:m.layer,x:x,y:y,tool:this.editor.tools.drawTools.tool,charKey:charKey460(this,m,cellAt440(m,x,y))};
     return r;
   };
   GridView2d.prototype.toolMove=function(cell,x,y,event){
     if(held441&&held441.view===this){
-      if(!down441(this)||!paintTool441(this)||!plain441(event))stopHeld441(this);
-      else{held441.x=x;held441.y=y;}
+      if(!down441(this)||!paintTool441(this)||!plain441(event)||held441.tool!==this.editor.tools.drawTools.tool)stopHeld441(this);
+      else{held441.x=x;held441.y=y;var m=activeHit440(this);if(m&&charTool460(this))held441.charKey=charKey460(this,m,cellAt440(m,x,y));}
     }
     return nativeMove441.apply(this,arguments);
   };
@@ -231,6 +271,7 @@ if(typeof GridView2d!=='undefined'){
   };
   GridView2d.prototype.mouseLeave=function(){
     stopHeld441(this);
+    if(charTool460(this)){this.__rico440Pointer=null;this.__rico460CursorKey=null;}
     return nativeLeave441.apply(this,arguments);
   };
   if(window.addEventListener){
@@ -253,7 +294,18 @@ function drawFixedCursor439(g,deferred,outer,x,y,w,h){
   // Native cursor now stores a SOURCE cell. Keep its preview attached to
   // the stationary mouse grid by translating only the overlay origin.
   var m=activeHit440(view),p=view.__rico440Pointer;
-  if(m&&p&&pencilTool440(view)){
+  var char=charTool460(view),target=null,q=null,stale=false;
+  if(m&&char){
+    if(!p)return;
+    target=cellAt440(m,p.x,p.y);q=quadrant460(m,target,char.hPixels,char.vPixels);
+    if(!q)return;
+    // A Char Pixel preview must align to the MOVING character cell, not the
+    // stationary grid used by the pencil. The physical pointer stays fixed.
+    var pos460=g.editor.grid.grid2d.cursor.position;
+    originX=p.x-target.localX*m.surfaceW/m.areaW-pos460.x*m.cellW*sc;
+    originY=p.y-target.localY*m.surfaceH/m.areaH-pos460.y*m.cellH*sc;
+    stale=view.__rico460CursorKey!==charKey460(view,m,target)||pos460.x!==target.x||pos460.y!==target.y;
+  }else if(m&&p&&pencilTool440(view)){
     if(!cellAt440(m,p.x,p.y))return;
     var pos=g.editor.grid.grid2d.cursor.position;
     var cw=layer.getCellWidth()*sc,ch=layer.getCellHeight()*sc;
@@ -266,7 +318,18 @@ function drawFixedCursor439(g,deferred,outer,x,y,w,h){
   try{
     ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
     ctx.globalAlpha=1;ctx.globalCompositeOperation='source-over';
-    deferred.native.call(view,{context:ctx,offsetX:originX,offsetY:originY,scale:sc});
+    if(!stale)deferred.native.call(view,{context:ctx,offsetX:originX,offsetY:originY,scale:sc});
+    if(q){
+      // Exact quadrant outline, even while the mouse is stationary and the
+      // native glyph preview has not yet been refreshed by a mouse event.
+      var sx=m.surfaceW/m.areaW,sy=m.surfaceH/m.areaH;
+      var qw=m.cellW/char.hPixels,qh=m.cellH/char.vPixels;
+      var qy=q.y*qh;
+      if(m.cellH===20&&char.vPixels===3){qy=[0,6,14][q.y];qh=[6,8,6][q.y];}
+      var bx=p.x-target.localX*sx+q.x*qw*sx,by=p.y-target.localY*sy+qy*sy;
+      var bw=qw*sx,bh=qh*sy;
+      if(bw>1&&bh>1){ctx.lineWidth=1;ctx.strokeStyle='#000';ctx.strokeRect(bx+.5,by+.5,bw-1,bh-1);if(bw>3&&bh>3){ctx.strokeStyle='#fff';ctx.strokeRect(bx+1.5,by+1.5,bw-3,bh-3);}}
+    }
   }finally{ctx.restore();}
 }
 window.RICO_TEST439_FIXED_PENCIL={drawSource:drawSource439,drawOverlay:drawFixedCursor439,recordHit:recordScroll440,cellAt:cellAt440};
@@ -373,4 +436,45 @@ window.RICO_TEST57_MAP_SCROLL=window.RICO_TEST75_MAP_SCROLL;
 window.RICO_TEST56_MAP_SCROLL=window.RICO_TEST75_MAP_SCROLL;
 window.RICO_TEST37_MAP_SCROLL=window.RICO_TEST75_MAP_SCROLL;
 console.log("[RICO TEST196 UI] Four diagonal Map Scroll directions, independent X/Y wrapping, same Ticks/Step and Pixels/Step.");
+})();
+/* TEST461 — Char Pixel: materialize mirrored 2x2 patterns as real C64 screen codes. */
+(function(){
+'use strict';
+if(typeof PixelCharacterDraw==='undefined'||window.RICO_CHAR_PIXEL_ROM_MIRROR)return;
+var codes=[32,126,124,226,123,97,255,236,108,127,225,251,98,252,254,160];
+function flipH(m){return ((m&5)<<1)|((m&10)>>1);}
+function flipV(m){return ((m&3)<<2)|((m&12)>>2);}
+function context(tool,view){
+  var ed=tool.editor,l=ed.layers.getSelectedLayerObject();
+  if(view.view!=='2d front'||!l||l.getType()!=='grid'||! /^(textmode|c64standard)$/.test(l.getScreenMode())||l.getBlockModeEnabled()||tool.hPixels!==2||tool.vPixels!==2)return null;
+  var ts=l.getTileSet();
+  if(ts!==tool.tileSet||ts.getTileWidth()!==8||ts.getTileHeight()!==8||ts.getTileCount()<256)return null;
+  // Only use this path when the active charset actually contains the native patterns.
+  for(var m=0;m<16;m++)if(tool.characterToNumber(codes[m])!==m)return null;
+  return l;
+}
+function write(tool,l,x,y,z,px,py,color,erase){
+  var ed=tool.editor,d=ed.tools.drawTools,w=l.getGridWidth(),h=l.getGridHeight();
+  if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||x>=w||y<0||y>=h||!Number.isInteger(px)||!Number.isInteger(py)||px<0||px>1||py<0||py>1)return;
+  var cell=l.getCell({x:x,y:y});if(!cell)return;
+  var m=tool.characterToNumber(cell.t);
+  if(!Number.isInteger(m)||m<0||m>15)m=0;
+  if(ed.graphic.getHasTileFlip()){if(cell.fh)m=flipH(m);if(cell.fv)m=flipV(m);}
+  if(!erase&&(cell.fc!==color||(ed.frames.hasCharRotation&&(cell.rx!==0||cell.ry!==0))))m=0;
+  var bit=1<<(py*2+px);m=erase?(m&~bit):(m|bit);
+  if(erase)color=cell.fc;
+  var mx=2*d.mirrorHX-x-1,my=2*d.mirrorVY-y-1;
+  var hx=d.mirrorH&&Number.isInteger(mx)&&mx>=0&&mx<w&&mx!==x;
+  var vy=d.mirrorV&&Number.isInteger(my)&&my>=0&&my<h&&my!==y;
+  function put(tx,ty,mask){l.setCell({x:tx,y:ty,z:z,t:codes[mask],fc:color,fh:0,fv:0,rx:0,ry:0,rz:0});}
+  put(x,y,m);
+  if(hx)put(mx,y,flipH(m));
+  if(vy)put(x,my,flipV(m));
+  if(hx&&vy)put(mx,my,flipV(flipH(m)));
+  ed.graphic.redraw();
+}
+var proto=PixelCharacterDraw.prototype,oldSet=proto.setPixel,oldRemove=proto.removePixel;
+proto.setPixel=function(view,color,x,y,z,px,py,pz){var l=context(this,view);if(!l)return oldSet.apply(this,arguments);return write(this,l,x,y,z,px,py,color,false);};
+proto.removePixel=function(view,x,y,z,px,py,pz){var l=context(this,view);if(!l)return oldRemove.apply(this,arguments);return write(this,l,x,y,z,px,py,0,true);};
+window.RICO_CHAR_PIXEL_ROM_MIRROR={codes:codes.slice(),flipH:flipH,flipV:flipV};
 })();
