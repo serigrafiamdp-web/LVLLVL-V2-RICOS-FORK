@@ -6,7 +6,7 @@ An experimental creative environment built on [James's original LVLLVL](https://
 
 **[Launch the online editor](https://serigrafiamdp-web.github.io/LVLLVL-V2-RICOS-FORK/)** · **[Live distribution](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/tree/gh-pages)** · **[Previous detailed documentation](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/5261e1048d2a23e116d1f9555ffdb64eab936b57/README.md)**
 
-Updated: December 7, 2026.
+Updated: December 11, 2026.
 
 ## Features at a glance
 
@@ -35,7 +35,8 @@ Updated: December 7, 2026.
 | **Map Scroll** | Move artwork in eight directions, with pixel and tick controls and supported looping and movement variants. |
 | **Window / Scroll Area** | Separate the visible viewport from the source region being scrolled. |
 | **Four-sided Screen Dimensions** | Extend or adjust the artwork on any side, beyond a single C64 screen. |
-| **Rico's PETSCII Lathe** | Paint on a moving map with a stationary cursor; hold the mouse button to paint successive passing cells. |
+| **Rico's PETSCII Lathe** | Paint on a moving map with a stationary cursor, including Char Pixel quadrant drawing and erasing. |
+| **Char Pixel PETSCII Symmetry** | Draw and reflect all 16 native quadrant patterns as real C64 screen codes, without virtual flip flags in compatible charsets. |
 | **Manual Scroll** | Experiment with directly controlled scrolling and map placement where supported. |
 
 ### Import, conversion and workspace
@@ -102,6 +103,14 @@ Rather than converting screenshots, this workflow reads screen codes, Color RAM,
 Enable Map Scroll, select the pencil or block brush and hold the left mouse button over the moving artwork. The brush stays attached to the pointer, while the moving source cells are painted as they pass beneath it. Move the mouse to shape the pattern or keep it stationary to produce continuous motifs. Release to stop.
 
 There is no separate Lathe button. Painting uses ordinary editable character cells and the native stroke/Undo workflow. It does not introduce a separate PRG format.
+
+### Char Pixel — moving-map drawing and native PETSCII symmetry
+
+Char Pixel (O) draws using the four 4×4 quadrants of an 8×8 C64 character. The original and shifted C64 character sets contain all 16 binary quadrant patterns. In Map Scroll, the tool now uses the compositor's inverse coordinate transform for both the character cell and the quadrant. Hold the left mouse button to draw or erase passing quadrants without moving the pointer; a small outline identifies the currently sampled quadrant.
+
+In compatible 8×8 Text Mode / C64 Standard grids, the tool verifies the 16 native patterns in the active charset and writes their actual C64 screen codes, including Mirror H, Mirror V and the combined reflection. It clears flip and rotation flags on those written cells instead of relying on virtual transformations. The original glyph bitmaps are not edited. The canonical screen codes for masks 0–15 (top-left, top-right, bottom-left, bottom-right as bits 0–3) are 32, 126, 124, 226, 123, 97, 255, 236, 108, 127, 225, 251, 98, 252, 254, 160. If those patterns are absent or another mode is used, the native drawing behavior remains in place; ROM-only output is not guaranteed in that case.
+
+This makes the affected character codes representable using an unmodified C64 charset. It does not certify all PRG export paths, raster timing, ECM or per-cell background combinations. Coordinate tests and 512 isolated Draw/Erase/mirror combinations passed; interactive browser and VICE regression checks are pending.
 
 ### Character banks, Remix and Group Animate
 
