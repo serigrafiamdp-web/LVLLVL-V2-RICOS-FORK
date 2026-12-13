@@ -1,3 +1,47 @@
+/* TEST466 — bounded charset worker for the existing synchronized Map Scroll engines. */
+(function(){
+'use strict';
+if(window.RICO_GROUP466)return;
+function b(n){return '$'+(n&255).toString(16).padStart(2,'0');}
+function a(n){return '$'+(n&65535).toString(16).padStart(4,'0');}
+function mod(n,m){return (n%m+m)%m;}
+function gcd(a,b){while(b){var r=a%b;a=b;b=r;}return a;}
+function plan(ts){
+ var rec=ts&&ts.getDocRecord&&ts.getDocRecord(),data=rec&&rec.data||{},store=data.ricoGroupAnimationsV1||{},one=store.bank1||[],two=store.bank2||[];
+ if(!one.length&&!two.length)return {present:false,ok:true,cycles:0};
+ function no(reason){return {present:true,ok:false,reason:reason};}
+ if(one.length!==1||two.length)return no('requires one BANK 1 group');
+ var g=one[0],w=Number(g.widthTiles),h=Number(g.heightTiles),ticks=Number(g.ticksPerFrame),step=Number(g.pixelsPerTick),type=g.type;
+ if(!['left','right','up','down'].includes(type))return no('group direction outside cardinal scope');
+ if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w*h>16||!Number.isInteger(ticks)||ticks<1||ticks>255||!Array.isArray(g.cells)||g.cells.length!==w*h)return no('group dimensions or cadence outside scope');
+ if(g.pixelsPerTick==null)step=(type==='left'||type==='right')?4:(w===2&&h===8&&ticks===1?1:2);
+ if(!Number.isInteger(step)||step<1||step>8)return no('group step invalid');
+ var W=w*8,H=h*8,dx=type==='left'?1:type==='right'?-1:0,dy=type==='up'?1:type==='down'?-1:0,len=dx?W:H,period=len/gcd(len,step),grid=new Uint8Array(W*H),seen=new Set(),positions=new Set(),cells=[];
+ for(var c of g.cells){var x=Number(c.x),y=Number(c.y),id=Number(c.tile),p=ts.tileData[id]&&ts.tileData[id].data&&ts.tileData[id].data[0];
+  if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=w||y>=h||!Number.isInteger(id)||id<0||id>255||seen.has(id)||positions.has(y*w+x)||!p||p.length!==64)return no('group must use distinct glyphs in a complete rectangle');
+  seen.add(id);positions.add(y*w+x);cells.push({x:x,y:y,id:id,protect:store.animateEmptyCharacters!==true&&!p.some(Boolean)});
+  for(var yy=0;yy<8;yy++)for(var xx=0;xx<8;xx++)grid[(y*8+yy)*W+x*8+xx]=p[yy*8+xx]?1:0;
+ }
+ var tables=[],writes=[],keys=new Map();
+ for(var cell of cells){if(cell.protect)continue;for(var row=0;row<8;row++){
+  var values=[];for(var k=0;k<period;k++){var v=0;for(var bit=0;bit<8;bit++)if(grid[mod(cell.y*8+row+dy*k*step,H)*W+mod(cell.x*8+bit+dx*k*step,W)])v|=128>>bit;values.push(v);}
+  if(values.every(function(v){return v===values[0];}))continue;
+  var key=values.join(','),idx=keys.get(key);if(idx===undefined){idx=tables.length;keys.set(key,idx);tables.push(values);}writes.push({addr:0x3000+cell.id*8+row,table:idx});
+ }}
+ var cycles=80+writes.length*9,size=80+writes.length*6+tables.length*period;
+ if(cycles>1250||size>3500)return no('group worker exceeds conservative cycle or memory budget');
+ return {present:true,ok:true,cycles:cycles,size:size,period:period,ticks:ticks,step:step,type:type,cells:cells.length,tables:tables,writes:writes};
+}
+function emit(p){
+ if(!p||!p.present||!p.ok)return [];
+ var out=['group466_tick',' dec group466_counter',' beq group466_step',' rts','group466_step',' lda #'+b(p.ticks),' sta group466_counter',' ldx group466_phase',' inx',' cpx #'+b(p.period),' bcc group466_next',' ldx #$00','group466_next',' stx group466_phase'];
+ p.writes.forEach(function(w){out.push(' lda group466_data'+w.table+',x',' sta '+a(w.addr));});
+ out.push(' rts','group466_counter','!byte '+b(p.ticks),'group466_phase','!byte $00');
+ p.tables.forEach(function(t,i){out.push('group466_data'+i);for(var j=0;j<t.length;j+=16)out.push('!byte '+t.slice(j,j+16).map(b).join(','));});
+ return out;
+}
+window.RICO_GROUP466={plan:plan,emit:emit};
+})();
 (function(){
 'use strict';
 if(typeof ToPRGAdv==='undefined')return;
@@ -25,7 +69,7 @@ function hasAnimation(ts){
  if(!ts)return true;
  var rec=ts.getDocRecord&&ts.getDocRecord(),dt=rec&&rec.data||{},
  g=dt.ricoGroupAnimationsV1||{};
- if(g.bank1&&g.bank1.length||g.bank2&&g.bank2.length)return true;
+ if((g.bank1&&g.bank1.length||g.bank2&&g.bank2.length)&&!window.RICO_GROUP466.plan(ts).ok)return true;
  if(ts.getAnimatedType)for(var i=0;i<256;i++){
  var x=ts.getAnimatedType(i);
  if(x!==false&&x!==null&&x!==undefined&&x!=='')return true;
@@ -61,6 +105,7 @@ function eligible(self,args){
   }
  }
  var ts=l.getTileSet&&l.getTileSet();
+ if(ts){var gp=window.RICO_GROUP466.plan(ts);if(gp.present){if(!gp.ok||!['left','right','up','down'].includes(t)||!ed.layers.getLayers||ed.layers.getLayers().filter(function(k){return k&&k.type==='grid';}).length!==1||l.getColorPerMode&&l.getColorPerMode()!=='cell'||l.getBlockModeEnabled&&l.getBlockModeEnabled()||args&&args.type&&args.type!=='prg')return false;var bg466=Number(l.getBackgroundColor(0));for(var i466=0;i466<1000;i466++){var c466=l.getCell({x:i466%40,y:(i466/40)|0,frame:0});if(!c466||c466.fh||c466.fv||c466.rx||c466.ry||c466.rz||(c466.bc!=null&&Number(c466.bc)>=0&&Number(c466.bc)!==bg466))return false;}}}
  return !!(ts&&ts.tileData&&ts.tileData.length>=256&&ts.getTileWidth&&
  ts.getTileHeight&&ts.getTileWidth()===8&&ts.getTileHeight()===8&&!hasAnimation(ts));
 }
@@ -95,7 +140,7 @@ function collect(self){
  if(!Number.isInteger(border)||border<0||border>15)border=bg;
  return {kind:kind,dx:v[0],dy:v[1],ping:!!v[2],
  ticks:Number(cfg.ticksPerStep),pixels:Number(cfg.pixelsPerStep),chars:chars,colors:colors,charset:charset,
- blank:blank,bg:bg,border:border};
+ blank:blank,bg:bg,border:border,group466:window.RICO_GROUP466.plan(ts)};
 }
 function screenRule(d,dx,dy,x,y){
  var sx=x-dx,sy=y-dy;
@@ -301,6 +346,7 @@ function build(d){
  ' jmp main431',
  'irq431',' pha',' txa',' pha',' tya',' pha',
  ' lda #$01',' sta $d019',
+ ...(d.group466&&d.group466.present?[' jsr group466_tick']:[]),
  ' inc tick431',' lda tick431',' cmp #'+B(d.ticks),
  ' bcc irq431_end',
  ' lda ready431',' beq irq431_end',
@@ -389,6 +435,7 @@ function build(d){
   colorCount+=emitColors(out,d,directions[i][0],directions[i][1],
     'color431_'+(i?'b':'f'));
  }
+ if(d.group466&&d.group466.present)out.push.apply(out,window.RICO_GROUP466.emit(d.group466));
  out.push('test431_speed_end');
  // TEST432: the bundled LVLLVL assembler inadvertently alerts the decimal
  // value for literal indirect-Y addresses, e.g. ($98),Y => alert(152).
@@ -424,7 +471,7 @@ function build(d){
    return '(ZP431_'+h.toUpperCase()+'),y';
  });
  return{source:aliasText431+source431,patches:colorCount,
-  estColor:d.ping?Math.round(colorCount/directions.length)*(d.ping&&d.dy?10:9)+800:colorBudget465(d,d.dx,d.dy),
+  estColor:(d.ping?Math.round(colorCount/directions.length)*(d.ping&&d.dy?10:9)+800:colorBudget465(d,d.dx,d.dy))+(d.group466&&d.group466.present?d.group466.cycles:0),
   estChars:8400+(d.ping?440:0)};
 }
 function toPRG(self,doc){
@@ -456,7 +503,7 @@ ToPRGAdv.prototype.createPRG=function(args){
   if(doc.estColor>6300)throw Error('TEST431 raster cost exceeds PAL budget');
   var prg=toPRG(this,doc);
   state.mode=d.kind;state.colorPatches=doc.patches;state.sourceBytes=prg.length;
-  state.route=(d.pixels===4?'TEST446 ':'TEST431 ')+d.kind+' '+d.pixels+'px/'+d.ticks+'T — VICE pending';state.exports++;
+  state.route=(d.pixels===4?'TEST446 ':'TEST431 ')+d.kind+' '+d.pixels+'px/'+d.ticks+'T'+(d.group466&&d.group466.present?' + GROUP466':'')+' — VICE pending';state.exports++;
   var fn=args.filename||'RICO_TEST431_MAP_SCROLL.prg';
   if(!/\.prg$/i.test(fn))fn+='.prg';
   if(args.download===false)return prg;
@@ -516,7 +563,8 @@ function assess(self,args){
  if(l.getColorPerMode&&l.getColorPerMode()!=='cell'||l.getBlockModeEnabled&&l.getBlockModeEnabled())return no('requires per-cell color and no block mode');
  var ts=l.getTileSet&&l.getTileSet();if(!ts||!ts.tileData||ts.tileData.length<256||ts.getTileWidth()!==8||ts.getTileHeight()!==8)return no('requires 8x8 charset');
  var rec=ts.getDocRecord&&ts.getDocRecord(),dt=rec&&rec.data||{},groups=dt.ricoGroupAnimationsV1||{};
- if((groups.bank1||[]).length||(groups.bank2||[]).length)return no('group animations active');
+ var gp=window.RICO_GROUP466.plan(ts);
+ if(gp.present&&(!gp.ok||Number(cfg.pixelsPerStep)!==1||W!==40||H!==25||ar.width!==40||ar.height!==25||!['left','right','up','down'].includes(cfg.type)))return no('group animations active: '+(gp.reason||'outside 1px cardinal scope'));
  for(var i=0;i<256;i++){var p=ts.tileData[i]&&ts.tileData[i].props,t=p&&p.animated;if(t!==undefined&&t!==null&&t!==false&&t!=='')return no('native glyph animation active');}
  if(ts.getAnimatedType)for(var j=0;j<256;j++){var at=ts.getAnimatedType(j);if(at!==false&&at!==null&&at!==undefined&&at!=='')return no('native glyph animation active');}
  var bg=Number(l.getBackgroundColor(0));
@@ -545,7 +593,7 @@ function collect(self){
   var p=ts.tileData[i]&&ts.tileData[i].data&&ts.tileData[i].data[0];if(!p||p.length!==64)throw Error('TEST462: missing glyph '+i);
   for(var y=0;y<8;y++)for(var x=0;x<8;x++)if(p[y*8+x])charset[i*8+y]|=128>>x;
  }
- return {type:cfg.type,dx:dir[0],dy:dir[1],w:ar.width,h:ar.height,x:w.x-ar.x,y:w.y-ar.y,ticks:Number(cfg.ticksPerStep),pixels:Number(cfg.pixelsPerStep),bg:Number(l.getBackgroundColor(0)),border:Number(l.getBorderColor(0))&15,chars:chars,colors:colors,uniform:colors.every(function(c){return c===colors[0];}),charset:charset};
+ return {type:cfg.type,dx:dir[0],dy:dir[1],w:ar.width,h:ar.height,x:w.x-ar.x,y:w.y-ar.y,ticks:Number(cfg.ticksPerStep),pixels:Number(cfg.pixelsPerStep),bg:Number(l.getBackgroundColor(0)),border:Number(l.getBorderColor(0))&15,chars:chars,colors:colors,uniform:colors.every(function(c){return c===colors[0];}),charset:charset,group466:window.RICO_GROUP466.plan(ts)};
 }
 function viewport(d,x,y){var chars=[],colors=[];for(var r=0;r<25;r++)for(var c=0;c<40;c++){var i=mod(y+r,d.h)*2*d.w+mod(x+c,d.w);chars.push(d.chars[i]);colors.push(d.colors[i]);}return{chars:chars,colors:colors};}
 function build(d){
@@ -560,6 +608,7 @@ function build(d){
  out.push(' inx',' bne init462',' jsr prepare462',' lda #$01',' sta ready462',' lda #$1c',' sta $d018',' jsr regs462',' lda #$fc',' sta $d012',' lda #<irq462',' sta $fffe',' lda #>irq462',' sta $ffff',' lda #$01',' sta $d019',' sta $d01a',' cli',
  'main462',' lda ready462',' bne main462',' jsr prepare462',' lda #$01',' sta ready462',' jmp main462',
  'irq462',' pha',' txa',' pha',' tya',' pha',' lda #$01',' sta $d019',
+ ...(d.group466&&d.group466.present?[' jsr group466_tick']:[]),
  // Saturating tick; an unavailable back buffer holds phase (no skipped pixels).
  ' lda tick462',' cmp #'+b(d.ticks),' bcs tickDue462',' inc tick462',' lda tick462',' cmp #'+b(d.ticks),' bcs tickDue462',' jmp irqDone462',
  'tickDue462',' lda phase462',' clc',' adc #'+b(d.pixels),' cmp #$08',' bcs coarse462',' sta phase462',' jsr regs462',' lda #$00',' sta tick462',' jmp irqDone462',
@@ -587,7 +636,7 @@ function build(d){
  var mapBase=0x8000,colBase=0xa000;
  [['mapLo462',mapBase,false],['mapHi462',mapBase,true],['colLo462',colBase,false],['colHi462',colBase,true]].forEach(function(t){out.push(t[0]);bytes(out,Array.from({length:d.h},function(_,i){var addr=t[1]+i*d.w*2;return t[2]?addr>>8:addr&255;}));});
  out.push('signature462','!byte $52,$49,$43,$4f,$34,$36,$32','coreEnd462','*=$3000');bytes(out,d.charset);
- out.push('*=$3800','commitColors462');if(!d.uniform)for(var i=0;i<1000;i++)out.push(' lda '+a(0x0c00+i),' sta '+a(0xd800+i));out.push(' rts','colorEnd462');
+ out.push('*=$3800','commitColors462');if(!d.uniform)for(var i=0;i<1000;i++)out.push(' lda '+a(0x0c00+i),' sta '+a(0xd800+i));out.push(' rts');if(d.group466&&d.group466.present)out.push.apply(out,window.RICO_GROUP466.emit(d.group466));out.push('colorEnd462');
  var v=viewport(d,d.x,d.y);while(v.chars.length<1024){v.chars.push(0);v.colors.push(0);}out.push('*=$6000');bytes(out,v.chars);out.push('*=$6400');bytes(out,v.colors);out.push('*='+a(mapBase));bytes(out,d.chars);out.push('*='+a(colBase));bytes(out,d.colors);
  return out.join('\n')+'\n';
 }
@@ -642,7 +691,7 @@ ToPRGAdv.prototype.createPRG=function(args){
  }
  try{
   var data=collect(this);if(overrideTicks!==null)data.ticks=overrideTicks;var prg=assemble(this,data);
-  state.route='TEST462 '+data.type+' '+data.pixels+'px/'+data.ticks+'T '+(data.uniform?'uniform':'mixed colors');state.exports++;
+  state.route='TEST462 '+data.type+' '+data.pixels+'px/'+data.ticks+'T '+(data.uniform?'uniform':'mixed colors')+(data.group466&&data.group466.present?' + GROUP466':'');state.exports++;
   console.info('[RICO MAP SCROLL ROUTER]',state.route);
   if(args.download!==false){var fn=args.filename||'RICO_MAP_SCROLL.prg';fn=fn.replace(/\.prg$/i,'')+'_RICO462.prg';window.download(prg,fn,'application/prg');}
   return prg;
