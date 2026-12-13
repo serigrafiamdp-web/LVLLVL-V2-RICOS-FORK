@@ -6,7 +6,7 @@ An experimental creative environment built on [James's original LVLLVL](https://
 
 **[Launch the online editor](https://serigrafiamdp-web.github.io/LVLLVL-V2-RICOS-FORK/)** · **[Live distribution](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/tree/gh-pages)** · **[Previous detailed documentation](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/5261e1048d2a23e116d1f9555ffdb64eab936b57/README.md)**
 
-Updated: December 11, 2026.
+Updated: December 13, 2026.
 
 ## Features at a glance
 
@@ -143,6 +143,14 @@ The PS NEWS 30-frame case passed VICE testing for both Loop and Frames Ping Pong
 ### FreeStyle — local development and roadmap
 
 FreeStyle is intended to provide an independent image/video import workspace, leaving James's original importer available. A local independent import prototype exists; its exact source is not included in the current online distribution. A larger 512-frame workflow, synchronized audio and MP4 export are future goals, not released capabilities.
+
+### Synchronized Map Scroll and Group Animate
+
+The consolidated standard-text Map Scroll router selects the existing optimized whole-character / 4px routes or the synchronized fine-scroll route according to geometry, mode and estimated cycle cost. Missing window and scroll-area rectangles in a 40×25 project are interpreted as full-screen rectangles without modifying the project. Color writes are grouped to reduce the estimated raster cost while retaining the 6,300-cycle guard. The 1, 4 and 8 pixel-per-tick reference cases have maintainer PASS in VICE (December 2026).
+
+An experimental combined path adds a bounded charset worker to the existing synchronized renderers. For a compatible single-frame, 40×25, BANK 1 standard-text map, one rectangular group of up to 16 distinct characters can use precomputed glyph phases. Circular scroll, Ping Pong and Ondas retain their own group direction, pixels per tick and clock. Empty-character protection is respected. Map Screen RAM and Color RAM remain independent of the charset updates. The optimized combined route currently admits cardinal Map Scroll at 1, 4 or 8 pixels per step only, subject to cycle and memory checks; other configurations retain the established export routes. ECM, SID, multiple frames, multiple groups and native animated glyphs are not newly supported by this path.
+
+Validation: 12 non-group reference exports remained byte-for-byte identical to the approved local Map Scroll baseline. The combined path assembled 144 direction/effect combinations on an eight-character reference group; 4,734 isolated group-worker ticks were checked against independently calculated glyph patterns (maximum observed worker cost 572 CPU cycles, excluding the rest of the raster handler). Browser and VICE validation of the combined runtime, including exact raster timing, is still pending. The test is based on the provided unanimated reference JSON and group information inferred from crazy.prg; the exact animated project JSON has not been supplied.
 
 ## Availability and validation
 
