@@ -12,31 +12,35 @@ function plan(ts){
  function no(reason){return {present:true,ok:false,reason:reason};}
  if(one.length!==1||two.length)return no('requires one BANK 1 group');
  var g=one[0],w=Number(g.widthTiles),h=Number(g.heightTiles),ticks=Number(g.ticksPerFrame),step=Number(g.pixelsPerTick),type=g.type;
- if(!['left','right','up','down'].includes(type))return no('group direction outside cardinal scope');
+ var ping=/^(pingpong|ondas)-(left|right|up|down)$/.test(type),dir=type.replace(/^(pingpong|ondas)-/,'');
+ if(!['left','right','up','down'].includes(dir))return no('unsupported group direction');
  if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||w*h>16||!Number.isInteger(ticks)||ticks<1||ticks>255||!Array.isArray(g.cells)||g.cells.length!==w*h)return no('group dimensions or cadence outside scope');
- if(g.pixelsPerTick==null)step=(type==='left'||type==='right')?4:(w===2&&h===8&&ticks===1?1:2);
+ if(g.pixelsPerTick==null)step=(dir==='left'||dir==='right')?4:(w===2&&h===8&&ticks===1?1:2);
  if(!Number.isInteger(step)||step<1||step>8)return no('group step invalid');
- var W=w*8,H=h*8,dx=type==='left'?1:type==='right'?-1:0,dy=type==='up'?1:type==='down'?-1:0,len=dx?W:H,period=len/gcd(len,step),grid=new Uint8Array(W*H),seen=new Set(),positions=new Set(),cells=[];
+ var W=w*8,H=h*8,dx=dir==='left'?1:dir==='right'?-1:0,dy=dir==='up'?1:dir==='down'?-1:0,len=dx?W:H,cycle=ping?2*(len-1):len,period=cycle/gcd(cycle,step),grid=new Uint8Array(W*H),seen=new Set(),positions=new Set(),cells=[];
  for(var c of g.cells){var x=Number(c.x),y=Number(c.y),id=Number(c.tile),p=ts.tileData[id]&&ts.tileData[id].data&&ts.tileData[id].data[0];
   if(!Number.isInteger(x)||!Number.isInteger(y)||x<0||y<0||x>=w||y>=h||!Number.isInteger(id)||id<0||id>255||seen.has(id)||positions.has(y*w+x)||!p||p.length!==64)return no('group must use distinct glyphs in a complete rectangle');
   seen.add(id);positions.add(y*w+x);cells.push({x:x,y:y,id:id,protect:store.animateEmptyCharacters!==true&&!p.some(Boolean)});
   for(var yy=0;yy<8;yy++)for(var xx=0;xx<8;xx++)grid[(y*8+yy)*W+x*8+xx]=p[yy*8+xx]?1:0;
  }
+ var phaseIndex=Array.from({length:period},function(_,k){var phase=mod(k*step,cycle);return ping&&phase>=len?cycle-phase:phase;});
+ var phases=Array.from(new Set(phaseIndex));phaseIndex=phaseIndex.map(function(p){return phases.indexOf(p);});
  var tables=[],writes=[],keys=new Map();
  for(var cell of cells){if(cell.protect)continue;for(var row=0;row<8;row++){
-  var values=[];for(var k=0;k<period;k++){var v=0;for(var bit=0;bit<8;bit++)if(grid[mod(cell.y*8+row+dy*k*step,H)*W+mod(cell.x*8+bit+dx*k*step,W)])v|=128>>bit;values.push(v);}
+  var values=[];for(var k=0;k<phases.length;k++){var v=0,phase=phases[k];for(var bit=0;bit<8;bit++){var sx=cell.x*8+bit+dx*phase,sy=cell.y*8+row+dy*phase;if(ping&&(sx<0||sx>=W||sy<0||sy>=H))continue;if(grid[mod(sy,H)*W+mod(sx,W)])v|=128>>bit;}values.push(v);}
   if(values.every(function(v){return v===values[0];}))continue;
   var key=values.join(','),idx=keys.get(key);if(idx===undefined){idx=tables.length;keys.set(key,idx);tables.push(values);}writes.push({addr:0x3000+cell.id*8+row,table:idx});
  }}
- var cycles=80+writes.length*9,size=80+writes.length*6+tables.length*period;
- if(cycles>1250||size>3500)return no('group worker exceeds conservative cycle or memory budget');
- return {present:true,ok:true,cycles:cycles,size:size,period:period,ticks:ticks,step:step,type:type,cells:cells.length,tables:tables,writes:writes};
+ var cycles=90+writes.length*9,size=90+writes.length*6+tables.length*phases.length+period;
+ if(cycles>1250||size>6000)return no('group worker exceeds conservative cycle or memory budget');
+ return {present:true,ok:true,cycles:cycles,size:size,period:period,ticks:ticks,step:step,type:type,cells:cells.length,tables:tables,writes:writes,phaseIndex:phaseIndex};
 }
 function emit(p){
  if(!p||!p.present||!p.ok)return [];
- var out=['group466_tick',' dec group466_counter',' beq group466_step',' rts','group466_step',' lda #'+b(p.ticks),' sta group466_counter',' ldx group466_phase',' inx',' cpx #'+b(p.period),' bcc group466_next',' ldx #$00','group466_next',' stx group466_phase'];
+ var out=['group466_tick',' dec group466_counter',' beq group466_step',' rts','group466_step',' lda #'+b(p.ticks),' sta group466_counter',' ldx group466_phase',' inx',' cpx #'+b(p.period),' bcc group466_next',' ldx #$00','group466_next',' stx group466_phase',' lda group466_index,x',' tax'];
  p.writes.forEach(function(w){out.push(' lda group466_data'+w.table+',x',' sta '+a(w.addr));});
  out.push(' rts','group466_counter','!byte '+b(p.ticks),'group466_phase','!byte $00');
+ out.push('group466_index');for(var j=0;j<p.phaseIndex.length;j+=16)out.push('!byte '+p.phaseIndex.slice(j,j+16).map(b).join(','));
  p.tables.forEach(function(t,i){out.push('group466_data'+i);for(var j=0;j<t.length;j+=16)out.push('!byte '+t.slice(j,j+16).map(b).join(','));});
  return out;
 }
@@ -636,11 +640,11 @@ function build(d){
  var mapBase=0x8000,colBase=0xa000;
  [['mapLo462',mapBase,false],['mapHi462',mapBase,true],['colLo462',colBase,false],['colHi462',colBase,true]].forEach(function(t){out.push(t[0]);bytes(out,Array.from({length:d.h},function(_,i){var addr=t[1]+i*d.w*2;return t[2]?addr>>8:addr&255;}));});
  out.push('signature462','!byte $52,$49,$43,$4f,$34,$36,$32','coreEnd462','*=$3000');bytes(out,d.charset);
- out.push('*=$3800','commitColors462');if(!d.uniform)for(var i=0;i<1000;i++)out.push(' lda '+a(0x0c00+i),' sta '+a(0xd800+i));out.push(' rts');if(d.group466&&d.group466.present)out.push.apply(out,window.RICO_GROUP466.emit(d.group466));out.push('colorEnd462');
- var v=viewport(d,d.x,d.y);while(v.chars.length<1024){v.chars.push(0);v.colors.push(0);}out.push('*=$6000');bytes(out,v.chars);out.push('*=$6400');bytes(out,v.colors);out.push('*='+a(mapBase));bytes(out,d.chars);out.push('*='+a(colBase));bytes(out,d.colors);
+ out.push('*=$3800','commitColors462');if(!d.uniform)for(var i=0;i<1000;i++)out.push(' lda '+a(0x0c00+i),' sta '+a(0xd800+i));out.push(' rts','colorEnd462');
+ var v=viewport(d,d.x,d.y);while(v.chars.length<1024){v.chars.push(0);v.colors.push(0);}out.push('*=$6000');bytes(out,v.chars);out.push('*=$6400');bytes(out,v.colors);if(d.group466&&d.group466.present){out.push('*=$6800');out.push.apply(out,window.RICO_GROUP466.emit(d.group466));out.push('groupEnd462');}out.push('*='+a(mapBase));bytes(out,d.chars);out.push('*='+a(colBase));bytes(out,d.colors);
  return out.join('\n')+'\n';
 }
-function assemble(self,d){var asm=g_app&&g_app.assembler;if(!asm||!asm.assemble)throw Error('TEST462 assembler unavailable');var src=build(d),r=asm.assemble(src,0x0801);if(!r||!r.success)throw Error('TEST462 ASM: '+(r&&r.errors||[]).map(function(e){return e.message||String(e);}).slice(0,8).join(' | '));if(r.start!==0x0801||r.end>0xc000||!asm.labels||!asm.labels.coreEnd462||asm.labels.coreEnd462.value>=0x3000||!asm.labels.colorEnd462||asm.labels.colorEnd462.value>=0x6000)throw Error('TEST462 memory layout');var mem=asm.getMemory(),prg=new Uint8Array(r.end-r.start+2);prg[0]=1;prg[1]=8;for(var i=r.start;i<r.end;i++)prg[i-r.start+2]=mem[i];self.prg=prg;return prg;}
+function assemble(self,d){var asm=g_app&&g_app.assembler;if(!asm||!asm.assemble)throw Error('TEST462 assembler unavailable');var src=build(d),r=asm.assemble(src,0x0801);if(!r||!r.success)throw Error('TEST462 ASM: '+(r&&r.errors||[]).map(function(e){return e.message||String(e);}).slice(0,8).join(' | '));if(r.start!==0x0801||r.end>0xc000||!asm.labels||!asm.labels.coreEnd462||asm.labels.coreEnd462.value>=0x3000||!asm.labels.colorEnd462||asm.labels.colorEnd462.value>=0x6000||(d.group466&&d.group466.present&&(!asm.labels.groupEnd462||asm.labels.groupEnd462.value>0x8000)))throw Error('TEST462 memory layout');var mem=asm.getMemory(),prg=new Uint8Array(r.end-r.start+2);prg[0]=1;prg[1]=8;for(var i=r.start;i<r.end;i++)prg[i-r.start+2]=mem[i];self.prg=prg;return prg;}
 // Preserve the existing TEST431 / TEST446 route where it would actually build.
 // TEST462 handles the remaining compatible fine-scroll projects. No new renderer.
 function choose(self,args){
