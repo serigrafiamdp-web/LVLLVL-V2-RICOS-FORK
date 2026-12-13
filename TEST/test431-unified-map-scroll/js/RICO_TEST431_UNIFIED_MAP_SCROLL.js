@@ -705,3 +705,53 @@ window.RICO_MAP_SCROLL_ROUTER={choose:choose,geometry:geometry,state:state};
 window.RICO_TEST462_STABLE_SCROLL={state:state,eligible:eligible,assess:assess,collect:collect,build:build,viewport:viewport,assemble:assemble};
 console.info('[TEST462] experimental PAL large-map synchronized renderer installed');
 })();
+
+/* TEST467: large horizontal clipped group, hidden charset worker on existing TEST462 map renderer. */
+(function(){
+'use strict';
+if(typeof ToPRGAdv==='undefined'||window.RICO_GROUP467)return;
+var old=ToPRGAdv.prototype.createPRG;
+function b(n){return '$'+(n&255).toString(16).padStart(2,'0');}
+function a(n){return '$'+(n&65535).toString(16).padStart(4,'0');}
+function bytes(out,arr){for(var i=0;i<arr.length;i+=16)out.push('!byte '+Array.from(arr.slice(i,i+16)).map(b).join(','));}
+function plan(ts){
+ var rec=ts&&ts.getDocRecord&&ts.getDocRecord(),store=rec&&rec.data&&rec.data.ricoGroupAnimationsV1||{},groups=store.bank1||[];
+ if(groups.length!==1||(store.bank2||[]).length)return null;
+ var g=groups[0],w=Number(g.widthTiles),h=Number(g.heightTiles),ticks=Number(g.ticksPerFrame),step=Number(g.pixelsPerTick==null?4:g.pixelsPerTick),type=g.type,n=w*h;
+ if(!/^(pingpong|ondas)-(left|right)$/.test(type)||![w,h,ticks,step].every(Number.isInteger)||w<1||w>16||h<1||n<=16||n>128||ticks<6||ticks>255||step<1||step>8||!Array.isArray(g.cells)||g.cells.length!==n)return null;
+ var W=w*8,H=h*8,stride=w+2,plane=H*stride,grid=new Uint8Array(W*H),seen=new Set(),pos=new Set(),cells=[];
+ if(plane*8>0x3000)return null;
+ for(var c of g.cells){var x=Number(c.x),y=Number(c.y),id=Number(c.tile),p=ts.tileData[id]&&ts.tileData[id].data&&ts.tileData[id].data[0];if(![x,y,id].every(Number.isInteger)||x<0||x>=w||y<0||y>=h||id<0||id>255||seen.has(id)||pos.has(y*w+x)||!p||p.length!==64)return null;seen.add(id);pos.add(y*w+x);if(store.animateEmptyCharacters===true||p.some(Boolean))cells.push({x:x,y:y,id:id});for(var yy=0;yy<8;yy++)for(var xx=0;xx<8;xx++)grid[(y*8+yy)*W+x*8+xx]=p[yy*8+xx]?1:0;}
+ if(!cells.length)return null;
+ var data=[],planes=[],offset=[],phase=0,cycle=2*(W-1),sign=/-right$/.test(type)?-1:1;
+ do{var shift=sign*(phase<W?phase:cycle-phase),coarse=Math.floor(shift/8),fine=shift-coarse*8;offset.push(coarse+32);planes.push(0x9000+fine*plane);phase=(phase+step)%cycle;}while(phase!==0);
+ for(var fine=0;fine<8;fine++)for(var y=0;y<H;y++)for(var x=-1;x<=w;x++){var v=0;for(var bit=0;bit<8;bit++){var sx=x*8+bit+fine;if(sx>=0&&sx<W&&grid[y*W+sx])v|=128>>bit;}data.push(v);}
+ return {w:w,h:h,ticks:ticks,step:step,type:type,n:n,cells:cells,stride:stride,data:data,planes:planes,offset:offset};
+}
+function emit(p){
+ var o=['*=$6800','gs467=$10','gd467=$12','g467_tick',' dec g467_timer',' beq g467_due',' rts','g467_due',' lda g467_ready',' bne g467_commit',' inc g467_stalls',' lda #$01',' sta g467_timer',' rts','g467_commit',' lda #'+b(p.ticks),' sta g467_timer',' lda g467_charset',' eor #$08',' sta g467_charset',' lda $d018',' and #$f0',' ora g467_charset',' sta $d018',' lda #$00',' sta g467_ready',' rts',
+ 'g467_work',' lda g467_ready',' beq g467_work_active',' rts','g467_work_active',' ldx g467_index',' bne g467_tile',' ldy g467_phase',' iny',' cpy #'+b(p.offset.length),' bcc g467_phase_ok',' ldy #$00','g467_phase_ok',' sty g467_phase',' lda g467_offsets,y',' sta g467_offset',' lda g467_plane_lo,y',' sta g467_plane',' lda g467_plane_hi,y',' sta g467_plane+1',
+ 'g467_tile',' lda g467_dst_lo,x',' sta gd467',' lda g467_dst_hi,x',' clc',' adc #$10',' ldy g467_charset',' cpy #$0c',' beq g467_dst_ok',' adc #$20','g467_dst_ok',' sta gd467+1',
+ ' lda g467_x,x',' clc',' adc g467_offset',' cmp #$1f',' bcc g467_blank_jump',' cmp #'+b(p.w+32),' bcc g467_source','g467_blank_jump',' jmp g467_blank','g467_source',' sec',' sbc #$1f',' clc',' adc g467_row_lo,x',' sta gs467',' lda g467_row_hi,x',' adc #$00',' sta gs467+1',' lda gs467',' clc',' adc g467_plane',' sta gs467',' lda gs467+1',' adc g467_plane+1',' sta gs467+1'];
+ for(var y=0;y<8;y++)o.push(' ldy #'+b(y*p.stride),' lda (gs467),y',' ldy #'+b(y),' sta (gd467),y');
+ o.push(' jmp g467_next','g467_blank',' lda #$00');for(var y=0;y<8;y++)o.push(' ldy #'+b(y),' sta (gd467),y');
+ o.push('g467_next',' inc g467_index',' lda g467_index',' cmp #'+b(p.cells.length),' bne g467_done',' lda #$00',' sta g467_index',' lda #$01',' sta g467_ready','g467_done',' rts','g467_charset','!byte $0c','g467_timer','!byte '+b(p.ticks),'g467_ready','!byte $00','g467_stalls','!byte $00','g467_phase','!byte $00','g467_index','!byte $00','g467_offset','!byte $00','g467_plane','!byte $00,$00');
+ var tables={g467_offsets:p.offset,g467_plane_lo:p.planes.map(v=>v&255),g467_plane_hi:p.planes.map(v=>v>>8),g467_dst_lo:p.cells.map(c=>c.id*8&255),g467_dst_hi:p.cells.map(c=>c.id*8>>8),g467_x:p.cells.map(c=>c.x),g467_row_lo:p.cells.map(c=>c.y*8*p.stride&255),g467_row_hi:p.cells.map(c=>c.y*8*p.stride>>8)};
+ for(var k of Object.keys(tables)){o.push(k);bytes(o,tables[k]);}o.push('g467_end','*=$9000');bytes(o,p.data);o.push('g467_data_end');return o.join('\n')+'\n';
+}
+function build(map,d,p){
+ var s=map.build(d);function replace(x,y){if(s.split(x).length!==2)throw Error('TEST467 source anchor: '+x);s=s.replace(x,y);}
+ var alt=['*=$1000'];bytes(alt,d.charset);replace('*=$2000',alt.join('\n')+'\n*=$2000');
+ replace('main462\n lda ready462\n bne main462','main462\n lda ready462\n beq g467_map\n jsr g467_work\n jmp main462\ng467_map');
+ replace('irq462\n pha\n txa\n pha\n tya\n pha\n lda #$01\n sta $d019','irq462\n pha\n txa\n pha\n tya\n pha\n lda #$01\n sta $d019\n jsr g467_tick');
+ replace('flip462\n sta $d018','flip462\n and #$f0\n ora g467_charset\n sta $d018');
+ var c=['colLo462'];bytes(c,Array.from({length:25},(_,i)=>(0x8800+i*80)&255));c.push('colHi462');bytes(c,Array.from({length:25},(_,i)=>(0x8800+i*80)>>8));
+ var start=s.indexOf('\ncolLo462\n'),end=s.indexOf('\nsignature462\n',start);if(start<0||end<0)throw Error('TEST467 map color tables missing');s=s.slice(0,start+1)+c.join('\n')+s.slice(end);
+ replace('*=$a000','*=$8800');return s+'\n'+emit(p);
+}
+function proxy(self,l,ts){var t=Object.create(ts),rec=ts.getDocRecord();t.getDocRecord=function(){return Object.assign({},rec,{data:Object.assign({},rec.data,{ricoGroupAnimationsV1:{}})});};var layer=Object.create(l);layer.getTileSet=function(){return t;};var ed=Object.create(self.editor),layers=Object.create(ed.layers);layers.getSelectedLayerObject=function(){return layer;};ed.layers=layers;var fake=Object.create(self);fake.editor=ed;return fake;}
+function assemble(self,s){var asm=g_app.assembler,r=asm.assemble(s,0x0801);if(!r||!r.success)throw Error('TEST467 ASM: '+(r&&r.errors||[]).map(e=>e.message||String(e)).slice(0,8).join(' | '));var q=asm.labels;if(!q||q.coreEnd462.value>=0x3000||q.colorEnd462.value>=0x6000||q.g467_end.value>0x8000||q.g467_data_end.value>0xc000||r.start!==0x0801||r.end>0xc000)throw Error('TEST467 memory layout');var prg=new Uint8Array(r.end-r.start+2);prg[0]=1;prg[1]=8;prg.set(asm.getMemory().slice(r.start,r.end),2);self.prg=prg;return prg;}
+ToPRGAdv.prototype.createPRG=function(args){args=args||{};var ed=this.editor,g=ed&&ed.graphic,f=g&&g.frames&&g.frames[0],cfg=f&&f.ricoMapScrollV1,l=ed&&ed.layers&&ed.layers.getSelectedLayerObject(),ts=l&&l.getTileSet&&l.getTileSet(),map=window.RICO_TEST462_STABLE_SCROLL,p=ts&&plan(ts);if(!p||!map||!cfg||Number(cfg.pixelsPerStep)!==1||!['up','down','left','right'].includes(cfg.type)||g.getGridWidth()!==40||g.getGridHeight()!==25)return old.apply(this,arguments);
+ var fake=proxy(this,l,ts),check=map.assess(fake,args);if(!check.ok)return old.apply(this,arguments);try{var d=map.collect(fake);if(d.w!==40||d.h!==25)return old.apply(this,arguments);var prg=assemble(this,build(map,d,p));console.info('[RICO467] TEST462 + hidden charset group',p.w,p.h,p.type,p.ticks,p.step);if(args.download!==false)window.download(prg,(args.filename||'MAP').replace(/\.prg$/i,'')+'_RICO467.prg','application/prg');return prg;}catch(e){console.error('[RICO467]',e);if(window.alert)window.alert(String(e.message||e));return false;}};
+window.RICO_GROUP467={plan:plan,build:build,assemble:assemble};
+})();
