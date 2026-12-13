@@ -38,7 +38,7 @@ function eligible(self,args){
  if(!fr||fr.length!==1||!l||!g.getGridWidth||!g.getGridHeight||
  g.getGridWidth()!==40||g.getGridHeight()!==25)return false;
  var f=fr[0],c=f&&f.ricoMapScrollV1||{},t=String(c.type||'').toLowerCase();
- var px=Number(c.pixelsPerStep),fine446=px===4&&(t==='left'||t==='right');
+ var px=Number(c.pixelsPerStep),fine446=px===4&&['left','right','up','down'].includes(t);
  if(!DIR[t]||(px!==8&&!fine446)||
  !Number.isInteger(Number(c.ticksPerStep))||Number(c.ticksPerStep)<1||
  Number(c.ticksPerStep)>255||Number(f.charsetBank||1)!==1||
@@ -180,6 +180,24 @@ function ptrs(out,d){
  }
  out.push(' rts');
 }
+// TEST465: group writes by color inside a column. The set of addresses is
+// unchanged. A is loaded once per distinct color; Y and wrap pointers are fixed.
+function grouped465(out,cells,base){
+ var groups=Array.from({length:16},function(){return [];});
+ cells.forEach(function(c){groups[c.color].push(c);});
+ groups.forEach(function(cs,k){if(!cs.length)return;out.push(' lda #'+B(k));cs.forEach(function(c){out.push(' sta ('+B(base+2*c.y)+'),y');});});
+}
+function colorBudget465(d,dx,dy){
+ var p=patchRecords(d,dx,dy),cycles=6;
+ if(d.ping)return p.length*(d.dy?10:9)+800;
+ for(var u=0;u<40;u++){
+  var cs=p.filter(function(c){return c.x===u;});if(!cs.length)continue;
+  // Worst of both column paths, including branch page-cross penalty.
+  cycles+=(dx?16:2)+6*cs.length+2*new Set(cs.map(function(c){return c.color;})).size;
+ }
+ // reserve for IRQ entry/exit, screen-register writes and raster margin.
+ return cycles+400;
+}
 function emitColors(out,d,dx,dy,label){
  var patches=patchRecords(d,dx,dy),normal=!d.ping;
  out.push(label);
@@ -230,18 +248,15 @@ function emitColors(out,d,dx,dy,label){
       ' bcc '+lab+'_direct',' jmp '+lab+'_wrapped',lab+'_direct');
    }
    out.push(' ldy #'+B(u));
-   for(var j=0;j<cells.length;j++){
+   if(!d.ping)grouped465(out,cells,0x80);
+   else for(var j=0;j<cells.length;j++){
     var cell=cells[j];
     out.push(' lda #'+B(cell.color),
      ' sta ('+B(0x80+2*cell.y)+'),y');
    }
    if(d.dx&&!d.ping){
     out.push(' jmp '+lab+'_end',lab+'_wrapped',' ldy #'+B(u));
-    for(var j=0;j<cells.length;j++){
-     var cell=cells[j];
-     out.push(' lda #'+B(cell.color),
-      ' sta ('+B(0xb2+2*cell.y)+'),y');
-    }
+    grouped465(out,cells,0xb2);
    }
    if(d.dx)out.push(lab+'_end');
   }
@@ -388,26 +403,28 @@ function build(d){
  // Prepare the next coarse screen immediately, keep it hidden through the
  // first half-step, and commit sparse colors + screen + phase at raster 252.
  // Do not modify the established 8px code path.
- if(d.pixels===4&&!d.ping&&!d.dy&&d.dx){
+ if(d.pixels===4&&!d.ping&&((!!d.dx)!=(!!d.dy))){
   function once446(a,z){
    if(source431.split(a).length!==2)throw Error('TEST446 missing ASM anchor '+a);
    source431=source431.replace(a,z);
   }
-  var initial446=d.dx>0?'$00':'$07';
-  once446(' lda #$08\n sta $d016',' lda #'+initial446+'\n sta fine446\n sta $d016');
+  var initial446=(d.dx||d.dy)>0?'$00':'$07';
+  var phaseReg465=d.dx?' sta $d016':' ora #$10\n sta $d011';
+  if(d.dx)once446(' lda #$08\n sta $d016',' lda #'+initial446+'\n sta fine446\n sta $d016');
+  else once446(' lda #$1b\n sta $d011',' lda #'+initial446+'\n sta fine446\n'+phaseReg465);
   once446(' lda #$fa\n sta $d012',' lda #$fc\n sta $d012');
   once446(' inc tick431\n lda tick431\n cmp #'+B(d.ticks)+'\n bcc irq431_end\n lda ready431\n beq irq431_end',
    ' lda tick431\n cmp #'+B(d.ticks)+'\n bcs fineTick446\n inc tick431\n lda tick431\n cmp #'+B(d.ticks)+'\n bcs fineTick446\n jmp irq431_end\nfineTick446\n lda fine446\n'+
-   (d.dx>0?' clc\n adc #$04\n cmp #$08\n bcc fineOnly446\n sec\n sbc #$08':' sec\n sbc #$04\n bcs fineOnly446\n clc\n adc #$08')+
-   '\n sta fineNext446\n lda ready431\n bne fineCommit446\n jmp irq431_end\nfineOnly446\n sta fine446\n sta $d016\n lda #$00\n sta tick431\n jmp irq431_end\nfineCommit446');
-  once446('flip431_end\n lda #$00\n sta ready431','flip431_end\n lda fineNext446\n sta fine446\n sta $d016\n lda #$00\n sta ready431');
+   ((d.dx||d.dy)>0?' clc\n adc #$04\n cmp #$08\n bcc fineOnly446\n sec\n sbc #$08':' sec\n sbc #$04\n bcs fineOnly446\n clc\n adc #$08')+
+   '\n sta fineNext446\n lda ready431\n bne fineCommit446\n jmp irq431_end\nfineOnly446\n sta fine446\n'+phaseReg465+'\n lda #$00\n sta tick431\n jmp irq431_end\nfineCommit446');
+  once446('flip431_end\n lda #$00\n sta ready431','flip431_end\n lda fineNext446\n sta fine446\n'+phaseReg465+'\n lda #$00\n sta ready431');
   once446('rowLo\n','fine446\n!byte $00\nfineNext446\n!byte $00\nrowLo\n');
  }
  source431=source431.replace(/\(\$([0-9a-f]{2})\),y/gi,function(all,h){
    return '(ZP431_'+h.toUpperCase()+'),y';
  });
  return{source:aliasText431+source431,patches:colorCount,
-  estColor:Math.round(colorCount/directions.length)*(d.ping&&d.dy?10:9)+800,
+  estColor:d.ping?Math.round(colorCount/directions.length)*(d.ping&&d.dy?10:9)+800:colorBudget465(d,d.dx,d.dy),
   estChars:8400+(d.ping?440:0)};
 }
 function toPRG(self,doc){
@@ -434,9 +451,7 @@ ToPRGAdv.prototype.createPRG=function(args){
  state.route='TEST431 building';state.lastError='';
  try{
   var d=collect(this);
-  // Conservative fine-scroll raster budget; complex maps retain legacy route.
-  if(d.pixels===4&&patchRecords(d,d.dx,d.dy).length>160)
-   return previous.apply(this,arguments);
+  // TEST465: 4px cardinal route shares the same conservative cycle cap as 8px.
   var doc=build(d);
   if(doc.estColor>6300)throw Error('TEST431 raster cost exceeds PAL budget');
   var prg=toPRG(this,doc);
@@ -458,4 +473,182 @@ ToPRGAdv.prototype.createPRG=function(args){
 window.RICO_TEST431_UNIFIED={eligible:eligible,collect:collect,build:build,
  screenRule:screenRule,patchRecords:patchRecords,state:state};
 console.info('[TEST431] unified single-screen-source C64 scroll, all cardinal/pingpong/diagonal directions');
+})();
+
+/* TEST462 — isolated PAL slow/fine scroll: prefetch, uniform-color fast path and bounded cadence.
+ * Appended after TEST431. Leaves all other export routes unchanged.
+ * No writes to editor data, charset or group definitions. */
+(function(){
+'use strict';
+if(typeof ToPRGAdv==='undefined'||window.RICO_TEST462_STABLE_SCROLL)return;
+var previous=ToPRGAdv.prototype.createPRG;
+var state={route:'idle',lastError:'',exports:0,reason:'',decision:null};
+// TEST463: normalize only absent rectangles in exact 40x25 documents.
+// Explicit cropped/invalid rectangles remain untouched; no project writes.
+function geometry(self){
+ var g=self.editor.graphic,f=g.frames[0],W=g.getGridWidth(),H=g.getGridHeight();
+ var w=f.ricoWindowDimensionV1,ar=f.ricoScrollAreaV1,implicit=[];
+ if(W===40&&H===25){
+  if(w==null){w={x:0,y:0,width:40,height:25};implicit.push('Window');}
+  if(ar==null){ar={x:0,y:0,width:40,height:25};implicit.push('Scroll Area');}
+ }
+ return {w:w,ar:ar,W:W,H:H,implicit:implicit};
+}
+var DIR={left:[-1,0],right:[1,0],up:[0,-1],down:[0,1],
+ 'diag-up-left':[-1,-1],'diag-up-right':[1,-1],'diag-down-left':[-1,1],'diag-down-right':[1,1],
+ 'up-left':[-1,-1],'up-right':[1,-1],'down-left':[-1,1],'down-right':[1,1]};
+function mod(n,m){return (n%m+m)%m;}
+function b(n){return '$'+(n&255).toString(16).padStart(2,'0');}
+function a(n){return '$'+(n&65535).toString(16).padStart(4,'0');}
+function bytes(out,arr){for(var i=0;i<arr.length;i+=16)out.push('!byte '+Array.from(arr.slice(i,i+16)).map(b).join(','));}
+function valid(n,lo,hi){return Number.isInteger(n)&&n>=lo&&n<=hi;}
+function assess(self,args){
+ function no(reason){return {ok:false,reason:reason};}
+ var ed=self&&self.editor,g=ed&&ed.graphic,fs=g&&g.frames,l=ed&&ed.layers&&ed.layers.getSelectedLayerObject();
+ if(!fs||fs.length!==1||!l||!l.getType||l.getType()!=='grid'||!l.getScreenMode||!['textmode','c64standard'].includes(l.getScreenMode()))return no('requires single-frame standard text grid');
+ if(!ed.layers.getLayers||!Array.isArray(ed.layers.getLayers())||ed.layers.getLayers().filter(function(k){return k&&k.type==='grid';}).length!==1)return no('requires exactly one grid layer');
+ var f=fs[0],cfg=f.ricoMapScrollV1||{},geo=geometry(self),w=geo.w,ar=geo.ar,W=geo.W,H=geo.H;
+ if(!DIR[cfg.type]||((DIR[cfg.type][0]&&DIR[cfg.type][1])&&cfg.diagonalEdgeMask===false)||!valid(Number(cfg.pixelsPerStep),1,8)||!valid(Number(cfg.ticksPerStep),1,255)||Number(f.charsetBank||1)!==1)return no('direction, step, ticks or bank unsupported');
+ if(!w||!ar||w.width!==40||w.height!==25||!valid(ar.width,40,127)||!valid(ar.height,25,127)||ar.width*ar.height>4096)return no('requires 40x25 viewport and valid source dimensions');
+ if(![w.x,w.y,ar.x,ar.y].every(Number.isInteger)||ar.x<0||ar.y<0||ar.x+ar.width>W||ar.y+ar.height>H||w.x<ar.x||w.y<ar.y||w.x+40>ar.x+ar.width||w.y+25>ar.y+ar.height)return no('invalid or out-of-bounds rectangles');
+ if(args&&((args.gridWidth&&Number(args.gridWidth)!==40)||(args.gridHeight&&Number(args.gridHeight)!==25)||(args.mode&&args.mode!=='standard'&&args.mode!=='c64standard')||(args.type&&args.type!=='prg')||args.sidData||args.musicData||args.music==='sid'||args.music==='yes'))return no('export format, mode or SID request outside scope');
+ var sid=window.RICO_TEST207_ORIGINAL_SID,st=sid&&sid.getState&&sid.getState();if(st&&st.enabled)return no('SID active');
+ if(l.getColorPerMode&&l.getColorPerMode()!=='cell'||l.getBlockModeEnabled&&l.getBlockModeEnabled())return no('requires per-cell color and no block mode');
+ var ts=l.getTileSet&&l.getTileSet();if(!ts||!ts.tileData||ts.tileData.length<256||ts.getTileWidth()!==8||ts.getTileHeight()!==8)return no('requires 8x8 charset');
+ var rec=ts.getDocRecord&&ts.getDocRecord(),dt=rec&&rec.data||{},groups=dt.ricoGroupAnimationsV1||{};
+ if((groups.bank1||[]).length||(groups.bank2||[]).length)return no('group animations active');
+ for(var i=0;i<256;i++){var p=ts.tileData[i]&&ts.tileData[i].props,t=p&&p.animated;if(t!==undefined&&t!==null&&t!==false&&t!=='')return no('native glyph animation active');}
+ if(ts.getAnimatedType)for(var j=0;j<256;j++){var at=ts.getAnimatedType(j);if(at!==false&&at!==null&&at!==undefined&&at!=='')return no('native glyph animation active');}
+ var bg=Number(l.getBackgroundColor(0));
+ if(!valid(bg,0,15))return no('invalid background');
+ var firstColor=null,uniform=true;
+ for(var y=0;y<ar.height;y++)for(var x=0;x<ar.width;x++){
+  var c=l.getCell({x:ar.x+x,y:ar.y+y,frame:0});
+  if(!c||!valid(Number(c.t),0,255)||!valid(Number(c.fc),0,15)||c.fh||c.fv||c.rx||c.ry||c.rz||(c.bc!=null&&Number(c.bc)>=0&&Number(c.bc)!==bg))return no('cell code, color, transform or background unsupported');
+  if(firstColor===null)firstColor=Number(c.fc);else if(firstColor!==Number(c.fc))uniform=false;
+ }
+ // Minimum whole PAL frames between coarse steps, including worst-case phase remainder.
+ // Conservative admission: a uniform map needs 2 frames; mixed colors need 3.
+ // Outside this envelope keep the original engine, not a silently slowed export.
+ var minimumTicks=Math.ceil((uniform?2:3)/Math.floor(8/Number(cfg.pixelsPerStep)));
+ if(Number(cfg.ticksPerStep)<minimumTicks)return {ok:false,reason:'cadence exceeds conservative CPU budget',minimumTicks:minimumTicks,geometry:geo};
+ return {ok:true,reason:uniform?'uniform colors':'mixed colors',geometry:geo};
+}
+function eligible(self,args){return assess(self,args).ok;}
+function collect(self){
+ var ed=self.editor,f=ed.graphic.frames[0],cfg=f.ricoMapScrollV1,geo=geometry(self),ar=geo.ar,w=geo.w,l=ed.layers.getSelectedLayerObject(),ts=l.getTileSet(),dir=DIR[cfg.type],chars=[],colors=[],charset=new Uint8Array(2048);
+ for(var y=0;y<ar.height;y++){
+  var r=[],c=[];for(var x=0;x<ar.width;x++){var cell=l.getCell({x:ar.x+x,y:ar.y+y,frame:0});r.push(Number(cell.t));c.push(Number(cell.fc));}
+  chars.push.apply(chars,r.concat(r));colors.push.apply(colors,c.concat(c));
+ }
+ for(var i=0;i<256;i++){
+  var p=ts.tileData[i]&&ts.tileData[i].data&&ts.tileData[i].data[0];if(!p||p.length!==64)throw Error('TEST462: missing glyph '+i);
+  for(var y=0;y<8;y++)for(var x=0;x<8;x++)if(p[y*8+x])charset[i*8+y]|=128>>x;
+ }
+ return {type:cfg.type,dx:dir[0],dy:dir[1],w:ar.width,h:ar.height,x:w.x-ar.x,y:w.y-ar.y,ticks:Number(cfg.ticksPerStep),pixels:Number(cfg.pixelsPerStep),bg:Number(l.getBackgroundColor(0)),border:Number(l.getBorderColor(0))&15,chars:chars,colors:colors,uniform:colors.every(function(c){return c===colors[0];}),charset:charset};
+}
+function viewport(d,x,y){var chars=[],colors=[];for(var r=0;r<25;r++)for(var c=0;c<40;c++){var i=mod(y+r,d.h)*2*d.w+mod(x+c,d.w);chars.push(d.chars[i]);colors.push(d.colors[i]);}return{chars:chars,colors:colors};}
+function build(d){
+ var out=['; TEST462 PAL: prefetch hidden screen, uniform color fast path, raster-safe coarse commit','*=$0801','!byte $0b,$08,$0a,$00,$9e,$38,$31,$39,$32,$00,$00,$00',
+ '*=$2000','src462=$02','col462=$04','dst462=$06','shadow462=$08','row462=$0a','left462=$0b',
+ 'start462',' sei',' cld',' lda #$35',' sta $01',' lda #$7f',' sta $dc0d',' sta $dd0d',' lda $dc0d',' lda $dd0d',' lda #$00',' sta $d01a',' sta $d015',' sta $d011',
+ ' lda $dd02',' ora #$03',' sta $dd02',' lda $dd00',' ora #$03',' sta $dd00',' lda #'+b(d.bg),' sta $d021',' lda #'+b(d.border),' sta $d020',
+ ' lda #$00',' sta phase462',' sta tick462',' sta ready462',' sta front462',' sta stalls462',' lda #'+b(d.x),' sta camX462',' lda #'+b(d.y),' sta camY462',
+ ' ldx #$00','init462'];
+ // Startup view is precomputed, copied with display blank. All 1000 visible cells.
+ for(var p=0;p<4;p++){out.push(' lda '+a(0x6000+p*256)+',x',' sta '+a(0x0400+p*256)+',x',' lda '+a(0x6400+p*256)+',x',' sta '+a(0xd800+p*256)+',x');}
+ out.push(' inx',' bne init462',' jsr prepare462',' lda #$01',' sta ready462',' lda #$1c',' sta $d018',' jsr regs462',' lda #$fc',' sta $d012',' lda #<irq462',' sta $fffe',' lda #>irq462',' sta $ffff',' lda #$01',' sta $d019',' sta $d01a',' cli',
+ 'main462',' lda ready462',' bne main462',' jsr prepare462',' lda #$01',' sta ready462',' jmp main462',
+ 'irq462',' pha',' txa',' pha',' tya',' pha',' lda #$01',' sta $d019',
+ // Saturating tick; an unavailable back buffer holds phase (no skipped pixels).
+ ' lda tick462',' cmp #'+b(d.ticks),' bcs tickDue462',' inc tick462',' lda tick462',' cmp #'+b(d.ticks),' bcs tickDue462',' jmp irqDone462',
+ 'tickDue462',' lda phase462',' clc',' adc #'+b(d.pixels),' cmp #$08',' bcs coarse462',' sta phase462',' jsr regs462',' lda #$00',' sta tick462',' jmp irqDone462',
+ 'coarse462',' sec',' sbc #$08',' ldx ready462',' bne commit462',' inc stalls462',' jmp irqDone462',
+ 'commit462',' sta phase462',' lda nextX462',' sta camX462',' lda nextY462',' sta camY462',' lda front462',' eor #$01',' sta front462',' beq flipA462',' lda #$2c',' jmp flip462','flipA462',' lda #$1c','flip462',' sta $d018',' jsr regs462',
+ // Commit color rows strictly top-to-bottom. 8 cycles/cell, 320/row.
+ // Raster 252 is after visible display; first row written well before next badline.
+ ...(d.uniform?[]:[' jsr commitColors462']),' lda #$00',' sta ready462',' sta tick462','irqDone462',' pla',' tay',' pla',' tax',' pla',' rti',
+ 'regs462');
+ function reg(dir,base,addr,fixed){if(dir===0)out.push(' lda #'+b(fixed|base));else{out.push(' lda phase462');if(dir<0)out.push(' eor #$07');out.push(' ora #'+b(base));}out.push(' sta '+addr);}
+ // Keep 38 columns/24 rows on axes with fine movement, unchanged other axis.
+ // TEST464: whole-character steps need no fine-scroll clipping.
+ if(d.pixels===8)out.push(' lda #$08',' sta $d016',' lda #$1b',' sta $d011');
+ else {reg(d.dx,d.dx?0:8,'$d016',0);reg(d.dy,d.dy?0x10:0x18,'$d011',3);}out.push(' rts','prepare462',' lda camX462',' sta nextX462',' lda camY462',' sta nextY462');
+ function axis(dir,name,limit){if(!dir)return;if(dir<0)out.push(' inc '+name,' lda '+name,' cmp #'+b(limit),' bcc '+name+'OK',' lda #$00',' sta '+name,name+'OK');else out.push(' lda '+name,' bne '+name+'Dec',' lda #'+b(limit),' sta '+name,name+'Dec',' dec '+name);}
+ axis(d.dx,'nextX462',d.w);axis(d.dy,'nextY462',d.h);
+ out.push(' lda front462',' beq backB462',' lda #$04',' jmp backSet462','backB462',' lda #$08','backSet462',' sta dst462+1',' lda #$00',' sta dst462',' sta shadow462',' lda #$0c',' sta shadow462+1',' lda nextY462',' sta row462',' lda #$19',' sta left462',
+ 'rowLoop462',' ldx row462',' clc',' lda mapLo462,x',' adc nextX462',' sta src462',' lda mapHi462,x',' adc #$00',' sta src462+1',' clc',' lda colLo462,x',' adc nextX462',' sta col462',' lda colHi462,x',' adc #$00',' sta col462+1',
+ ' ldy #$27','cellLoop462',
+ ...Array.from({length:4},function(){return [' lda (src462),y',' sta (dst462),y'].concat(d.uniform?[]:[' lda (col462),y',' sta (shadow462),y'],[' dey']);}).flat(),
+ ' bpl cellLoop462',
+ ' clc',' lda dst462',' adc #$28',' sta dst462',' bcc dstNoCarry462',' inc dst462+1','dstNoCarry462',' clc',' lda shadow462',' adc #$28',' sta shadow462',' bcc shadowNoCarry462',' inc shadow462+1','shadowNoCarry462',' inc row462',' lda row462',' cmp #'+b(d.h),' bcc rowOK462',' lda #$00',' sta row462','rowOK462',' dec left462',' bne rowLoop462',' rts');
+ ['phase462','tick462','ready462','front462','stalls462','camX462','camY462','nextX462','nextY462'].forEach(function(n){out.push(n,'!byte $00');});
+ // Two duplicated world rows make wrap copies contiguous. Disjoint storage.
+ var mapBase=0x8000,colBase=0xa000;
+ [['mapLo462',mapBase,false],['mapHi462',mapBase,true],['colLo462',colBase,false],['colHi462',colBase,true]].forEach(function(t){out.push(t[0]);bytes(out,Array.from({length:d.h},function(_,i){var addr=t[1]+i*d.w*2;return t[2]?addr>>8:addr&255;}));});
+ out.push('signature462','!byte $52,$49,$43,$4f,$34,$36,$32','coreEnd462','*=$3000');bytes(out,d.charset);
+ out.push('*=$3800','commitColors462');if(!d.uniform)for(var i=0;i<1000;i++)out.push(' lda '+a(0x0c00+i),' sta '+a(0xd800+i));out.push(' rts','colorEnd462');
+ var v=viewport(d,d.x,d.y);while(v.chars.length<1024){v.chars.push(0);v.colors.push(0);}out.push('*=$6000');bytes(out,v.chars);out.push('*=$6400');bytes(out,v.colors);out.push('*='+a(mapBase));bytes(out,d.chars);out.push('*='+a(colBase));bytes(out,d.colors);
+ return out.join('\n')+'\n';
+}
+function assemble(self,d){var asm=g_app&&g_app.assembler;if(!asm||!asm.assemble)throw Error('TEST462 assembler unavailable');var src=build(d),r=asm.assemble(src,0x0801);if(!r||!r.success)throw Error('TEST462 ASM: '+(r&&r.errors||[]).map(function(e){return e.message||String(e);}).slice(0,8).join(' | '));if(r.start!==0x0801||r.end>0xc000||!asm.labels||!asm.labels.coreEnd462||asm.labels.coreEnd462.value>=0x3000||!asm.labels.colorEnd462||asm.labels.colorEnd462.value>=0x6000)throw Error('TEST462 memory layout');var mem=asm.getMemory(),prg=new Uint8Array(r.end-r.start+2);prg[0]=1;prg[1]=8;for(var i=r.start;i<r.end;i++)prg[i-r.start+2]=mem[i];self.prg=prg;return prg;}
+// Preserve the existing TEST431 / TEST446 route where it would actually build.
+// TEST462 handles the remaining compatible fine-scroll projects. No new renderer.
+function choose(self,args){
+ var ed=self&&self.editor,g=ed&&ed.graphic,fs=g&&g.frames||[],f=fs[0]||{},cfg=f.ricoMapScrollV1||{},l=ed&&ed.layers&&ed.layers.getSelectedLayerObject();
+ var scroll=fs.some(function(frame){return frame&&frame.ricoMapScrollV1&&frame.ricoMapScrollV1.type;});
+ if(!scroll)return {engine:'existing chain',reason:'not Map Scroll',map:false};
+ var old=window.RICO_TEST431_UNIFIED,oldReason='outside TEST431/446 eligibility';
+ if(old&&old.eligible(self,args)){
+  // Replicate the established TEST446 color-patch guard exactly.
+  if(Number(cfg.pixelsPerStep)===8){
+   try{var d8=old.collect(self),doc8=old.build(d8);
+    if(doc8.estColor<=6300)return {engine:'TEST431',reason:'existing 8px route within color budget',map:true,estimatedColorCycles:doc8.estColor};
+    oldReason='TEST431 raster color cost '+doc8.estColor+' exceeds 6300-cycle budget';
+   }catch(e){oldReason='TEST431 preflight failed: '+String(e.message||e);}
+  }else{
+  try{var d=old.collect(self),doc4=old.build(d);if(doc4.estColor<=6300)return {engine:'TEST446',reason:'4px cardinal route within grouped color budget',map:true,estimatedColorCycles:doc4.estColor};oldReason='TEST446 raster color cost '+doc4.estColor+' exceeds 6300-cycle budget';}
+  catch(e){oldReason='TEST446 preflight failed: '+String(e.message||e);}
+  }
+ }
+ var check=assess(self,args);
+ if(check.ok)return {engine:'TEST462',reason:check.reason,map:true,implicit:check.geometry.implicit,previous:oldReason};
+ // Do not re-enter TEST431 after its own preflight rejected the 8px project.
+ if((Number(cfg.pixelsPerStep)===8&&oldReason.indexOf('TEST431')===0)||(Number(cfg.pixelsPerStep)===4&&oldReason.indexOf('TEST446')===0)){
+  if(check.minimumTicks)return {engine:'TEST462 cadence choice',reason:oldReason+'; '+check.reason,map:true,requestedTicks:Number(cfg.ticksPerStep),minimumTicks:check.minimumTicks};
+  return {engine:'blocked',reason:oldReason+'; TEST462 unavailable: '+check.reason,map:true};
+ }
+ // Do not claim that a legacy chain selected a particular engine before it runs.
+ // Preserve specialized SID, ECM, multiframe, animation and other established routes.
+ var risky=fs.length===1&&l&&l.getScreenMode&&['textmode','c64standard'].includes(l.getScreenMode())&&Number(cfg.pixelsPerStep)>=1&&Number(cfg.pixelsPerStep)<8&&!!DIR[cfg.type]&&['cadence exceeds conservative CPU budget','invalid or out-of-bounds rectangles','requires 40x25 viewport and valid source dimensions'].includes(check.reason);
+ return {engine:'existing chain',reason:check.reason,map:true,previous:oldReason,risky:!!risky};
+}
+ToPRGAdv.prototype.createPRG=function(args){
+ args=args||{};state.lastError='';var choice=choose(this,args);state.decision=choice;state.reason=choice.reason;state.route=choice.engine;
+ if(choice.map)console.info('[RICO MAP SCROLL ROUTER]',choice);
+ var overrideTicks=null;
+ if(choice.engine==='blocked'){state.lastError=choice.reason;console.warn('[RICO MAP SCROLL ROUTER]',choice.reason);if(args.download!==false&&window.alert)window.alert('Map Scroll: '+choice.reason);return false;}
+ if(choice.engine==='TEST462 cadence choice'){
+  var msg='Map Scroll: '+choice.reason+'. Keep '+this.editor.graphic.frames[0].ricoMapScrollV1.pixelsPerStep+' pixels per step and export at '+choice.minimumTicks+' ticks instead of '+choice.requestedTicks+'? The project will not be modified.';
+  if(args.download===false||typeof window.confirm!=='function'||!window.confirm(msg)){state.route='cancelled';state.lastError=msg;return false;}
+  overrideTicks=choice.minimumTicks;
+ }else if(choice.engine!=='TEST462'){
+  if(choice.risky){
+   var message='Map Scroll: synchronized TEST462 route unavailable ('+choice.reason+'). The existing exporter may show raster/color glitches at these settings. Continue with the existing exporter?';
+   console.warn('[RICO MAP SCROLL ROUTER]',message);
+   if(args.download!==false&&typeof window.confirm==='function'&&!window.confirm(message)){state.route='cancelled';return false;}
+  }
+  return previous.apply(this,arguments);
+ }
+ try{
+  var data=collect(this);if(overrideTicks!==null)data.ticks=overrideTicks;var prg=assemble(this,data);
+  state.route='TEST462 '+data.type+' '+data.pixels+'px/'+data.ticks+'T '+(data.uniform?'uniform':'mixed colors');state.exports++;
+  console.info('[RICO MAP SCROLL ROUTER]',state.route);
+  if(args.download!==false){var fn=args.filename||'RICO_MAP_SCROLL.prg';fn=fn.replace(/\.prg$/i,'')+'_RICO462.prg';window.download(prg,fn,'application/prg');}
+  return prg;
+ }catch(e){state.lastError=String(e.message||e);state.route='ERROR';console.error('[RICO MAP SCROLL ROUTER]',e);if(window.alert)window.alert('Map Scroll: '+state.lastError);return false;}
+};
+window.RICO_MAP_SCROLL_ROUTER={choose:choose,geometry:geometry,state:state};
+window.RICO_TEST462_STABLE_SCROLL={state:state,eligible:eligible,assess:assess,collect:collect,build:build,viewport:viewport,assemble:assemble};
+console.info('[TEST462] experimental PAL large-map synchronized renderer installed');
 })();
