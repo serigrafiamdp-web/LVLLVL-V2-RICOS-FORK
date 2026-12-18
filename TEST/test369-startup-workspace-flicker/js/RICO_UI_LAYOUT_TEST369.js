@@ -79,8 +79,11 @@ function refreshQuick80(){
   if(!quickInstalled)return;
   var e=ed(),p=palette(),fg=-999,bg=-999;
   try{fg=e.currentTile.getColor();bg=e.currentTile.getBGColor();}catch(x){}
+  var count=p&&p.getColorCount?Math.min(16,p.getColorCount()):16;
   for(var i=0;i<16;i++){
     var n=document.getElementById('ricoQuickColor80_'+i);if(!n)continue;
+    n.style.display=i<count?'':'none';
+    if(i>=count)continue;
     var h='000000';try{var v=p&&p.getHexString?p.getHexString(i):false;if(v!==false&&v!=null)h=v;}catch(x){}
     n.style.backgroundColor='#'+h;
     n.style.boxShadow=(fg===i)?'inset 0 0 0 2px #fff':'none';
@@ -89,7 +92,7 @@ function refreshQuick80(){
   }
 }
 function choose80(i,isBg){
-  var e=ed();if(!e||!e.currentTile)return;
+  var e=ed(),p=palette();if(!e||!e.currentTile||!p||i>=p.getColorCount())return;
   try{if(isBg)e.currentTile.setBGColor(i);else e.currentTile.setColor(i);if(e.graphic)e.graphic.redraw({allCells:true});}catch(x){console.error('[RICO TEST80 UI] color select failed',x);}
   refreshQuick80();
 }

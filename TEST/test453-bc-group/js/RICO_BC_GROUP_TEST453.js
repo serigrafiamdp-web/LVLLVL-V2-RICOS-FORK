@@ -79,6 +79,7 @@
     status();
   }
   function activateIfReady(ed){
+    if(enabled&&window.RICO_TEST468_TELETEXT&&window.RICO_TEST468_TELETEXT.isTeletext(tileSet(ed)))setEnabled(false);
     if(enabled&&supported(ed,tileSet(ed))&&ed.currentTile&&ed.sideTilePalette&&ed.sideTilePalette.tilePaletteDisplay&&palettes(ed).length===2&&!active(ed)){
       ed.sideTilePalette.selectTilePaletteMapType(ID);
     }
@@ -106,18 +107,26 @@
   // TEST458 — native COLOR MODE; cell-only recoloring, independent of the pencil state.
   var colorMode=false, colorIndex=0, stroke=null, passView=null;
   var colorNames=['Black','White','Red','Cyan','Purple','Green','Blue','Yellow','Orange','Brown','Light red','Dark gray','Gray','Light green','Light blue','Light gray'];
+  var teletextNames=['Black','Blue','Green','Cyan','Red','Magenta','Yellow','White'];
+  function colorCount(ed){
+    var p=ed&&ed.colorPaletteManager&&ed.colorPaletteManager.getCurrentColorPalette();
+    if(!p||typeof p.getColorCount!=='function')return 0;
+    var n=p.getColorCount(),tt=window.RICO_TEST468_TELETEXT;
+    return n===16||(n===8&&tt&&tt.isTeletext(tileSet(ed))&&tt.isPalette(p))?n:0;
+  }
   function colorLayer(ed){
     if(!ed||!ed.layers||!ed.graphic||ed.graphic.getType()==='sprite')return null;
     var l=ed.layers.getSelectedLayerObject();
     if(!l||l.getType()!=='grid'||l.getColorPerMode()!=='cell'||l.getBlockModeEnabled()||! /^(textmode|c64standard)$/.test(l.getScreenMode()))return null;
-    var p=ed.colorPaletteManager.getCurrentColorPalette();
-    if(!p||typeof p.getColorCount!=='function'||p.getColorCount()!==16)return null;
+    if(!colorCount(ed))return null;
     return l;
   }
   function colorUI(){
     var ed=editor(),c=document.getElementById('ricoColorMode458'),s=document.getElementById('ricoColorIndex458'),w=document.getElementById('ricoColorWrap458');
+    var count=colorCount(ed), names=count===8?teletextNames:colorNames;
+    if(count&&colorIndex>=count)colorIndex=0;
     if(c)c.checked=colorMode;
-    if(w)w.title=colorMode?'Wheel: color 0–15; left: foreground; right: background; select another character to exit':'COLOR MODE — 16-color Text Mode, per-cell recoloring';
+    if(w)w.title=colorMode?'Wheel: color 0–'+(count-1)+'; left: foreground; right: background; select another character to exit':'COLOR MODE — '+(count===8?'8-color Teletext':'16-color Text Mode')+', per-cell recoloring';
     if(!s)return;
     s.textContent=colorMode?String(colorIndex):'--';
     var p=ed&&ed.colorPaletteManager&&ed.colorPaletteManager.getCurrentColorPalette();
@@ -125,7 +134,7 @@
     s.style.backgroundColor=hex?'#'+hex:'transparent';
     var rgb=hex?parseInt(hex,16):0;
     s.style.color=hex?(((rgb>>16)*299+((rgb>>8)&255)*587+(rgb&255)*114)>128000?'#000':'#fff'):'';
-    s.title=colorMode?colorIndex+' — '+colorNames[colorIndex]:'COLOR MODE inactive';
+    s.title=colorMode?colorIndex+' — '+names[colorIndex]:'COLOR MODE inactive';
   }
   function colorFinish(){
     var h=stroke;stroke=null;
@@ -135,7 +144,7 @@
     var ed=editor();
     if(v&&!colorLayer(ed)){
       colorMode=false;colorFinish();colorUI();
-      if(window.alert)window.alert('COLOR MODE requires a 16-color Text Mode grid with Color Per Cell and Block Mode off.');
+      if(window.alert)window.alert('COLOR MODE requires a C64 or Teletext Text Mode grid with Color Per Cell and Block Mode off.');
       return;
     }
     if(!v){colorFinish();colorMode=false;colorUI();return;}
@@ -143,7 +152,7 @@
     setEnabled(false);status(); // BC MODE and COLOR MODE are mutually exclusive.
     var tools=ed.tools.drawTools;
     if(tools.tool!=='pen')tools.setDrawTool('pen');
-    var c=Number(ed.currentTile.color);colorIndex=Number.isInteger(c)&&c>=0&&c<16?c:0;
+    var c=Number(ed.currentTile.color);colorIndex=Number.isInteger(c)&&c>=0&&c<colorCount(ed)?c:0;
     colorMode=true;
     if(ed.grid&&ed.grid.grid2d)ed.grid.grid2d.setCursorEnabled(false);
     colorUI();
@@ -212,7 +221,8 @@
     if(!colorMode)return colorWheel.apply(this,arguments);
     consume(e);if(!colorLayer(this.editor)){colorSet(false);return;}
     var dy=typeof e.deltaY==='number'?e.deltaY:-(e.wheelDelta||0);
-    if(dy){colorIndex=(colorIndex+(dy>0?1:15))%16;colorUI();}
+    var count=colorCount(this.editor);
+    if(dy&&count){colorIndex=(colorIndex+(dy>0?1:count-1))%count;colorUI();}
   };
   vp.mouseDown=function(e){
     if(!colorMode)return colorDown.apply(this,arguments);
@@ -243,7 +253,7 @@
   vp.mouseLeave=function(){if(stroke&&stroke.view===this)stroke.last=null;return colorLeave.apply(this,arguments);};
   window.addEventListener('mouseup',function(e){if(stroke){e.__ricoColorRelease458=true;colorFinish();}if(passView&&!UI.getMouseIsCaptured())passView=null;},true);
   window.addEventListener('blur',function(){colorFinish();});
-  window.RICO_COLOR_MODE={getState:function(){return {enabled:colorMode,index:colorIndex};},setEnabled:colorSet};
+  window.RICO_COLOR_MODE={getState:function(){return {enabled:colorMode,index:colorIndex};},setEnabled:colorSet,refreshPalette:function(){colorFinish();if(colorMode&&!colorLayer(editor()))colorMode=false;colorUI();}};
   console.info('[TEST459] Native COLOR MODE — foreground/background and movable mirror axes');
 
   console.info('[TEST456] BC GROUP / BC MODE — native toolbar');
