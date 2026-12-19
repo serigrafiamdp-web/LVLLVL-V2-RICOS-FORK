@@ -82,7 +82,7 @@
   function fillSelected(){
     return typeof $==='function'&&$('#'+(g_app.isMobile()?'drawShapeFillMobile':'shapeFill')).is(':checked');
   }
-  function build(c,kind,from,to,filled,expand){
+  function build(c,kind,from,to,filled,expand,trace){
     var masks=new Map(),cells=new Map(),tools=c.tools;
     function add(x,y){
       if(x<0||x>=c.pw||y<0||y>=c.ph)return;
@@ -103,7 +103,8 @@
     }
     var x1=from.x,y1=from.y,x2=to.x,y2=to.y;
     if(expand){x1=2*x1-x2;y1=2*y1-y2;}
-    if(kind==='line')line(x1,y1,x2,y2,put);
+    if(typeof trace==='function')trace(put);
+    else if(kind==='line')line(x1,y1,x2,y2,put);
     else if(kind==='rect')rect(x1,y1,x2,y2,filled,put);
     else oval(x1,y1,x2,y2,filled,put);
     var ct=c.ed.currentTile,bg=typeof tools.drawBgColor==='boolean'?tools.drawBgColor:!!tools.drawBGColor;
