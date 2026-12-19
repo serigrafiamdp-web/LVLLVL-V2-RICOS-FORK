@@ -55,7 +55,7 @@
     }
     return m;
   }
-  function build(c,kind,from,to,filled,expand){
+  function build(c,kind,from,to,filled,expand,trace){
     var masks=new Map(),cells=new Map(),d=c.tools;
     function add(x,y){
       if(x<0||x>=c.pw||y<0||y>=c.ph)return;
@@ -73,7 +73,8 @@
     }
     var x1=from.x,y1=from.y,x2=to.x,y2=to.y;
     if(expand){x1=2*x1-x2;y1=2*y1-y2;}
-    if(kind==='line')geo.line(x1,y1,x2,y2,put);
+    if(typeof trace==='function')trace(put);
+    else if(kind==='line')geo.line(x1,y1,x2,y2,put);
     else geo.oval(x1,y1,x2,y2,filled,put);
     var ct=c.ed.currentTile,bg=typeof d.drawBgColor==='boolean'?d.drawBgColor:!!d.drawBGColor;
     masks.forEach(function(bits,k){
