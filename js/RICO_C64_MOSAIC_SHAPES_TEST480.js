@@ -22,7 +22,7 @@
   function context(ed){
     if(!ed||!ed.graphic||ed.graphic.getType()==='sprite'||ed.type==='3d'||!ed.layers||!ed.tools||!ed.currentTile)return null;
     var layer=ed.layers.getSelectedLayerObject(),tools=ed.tools.drawTools;
-    if(!layer||layer.getType()!=='grid'||layer.getBlockModeEnabled()||!tools.drawCharacter||
+    if(!layer||layer.getType()!=='grid'||layer.getBlockModeEnabled()||!tools.drawCharacter||tools.ricoShapeCharPixel===false||
        !/^(textmode|c64standard)$/.test(layer.getScreenMode())||
        (layer.getColorPerMode&&layer.getColorPerMode()!=='cell'))return null;
     var ts=layer.getTileSet(),brush=ed.currentTile.getCharacters();
