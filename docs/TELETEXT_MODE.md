@@ -20,6 +20,14 @@ Alternatively, select the **Teletext (12×20)** tileset in an existing Text Mode
 - For double-height brushes, the Pen, Line, Rectangle, Oval, Bucket and selection-fill tools place complete pairs. Vertical drawing advances in two-row steps; a pair cannot start in the final row. Mirror placement keeps the two halves together and upright.
 - **COLOR MODE** cycles through eight Teletext colours using the wheel. Left button recolours foreground; right button recolours background. The C64 palette and its original 16-colour workflow remain separate.
 
+## Native mosaic symmetry and Invert (TEST478)
+
+**Char Pixel (O)** uses the 64 contiguous Teletext mosaics, each divided into two columns and three rows of blocks: an 80×75 logical-pixel page at 40×25 cells. The bitmap's three row bands are 6, 8 and 6 pixels tall. Use **Draw**, **Erase** or **Invert**. Invert complements all six mosaic bits while preserving each affected cell's foreground and background colours. It is not the C64 reverse-video offset and does not edit the tileset; alphabetic characters and generated double-height halves are left untouched. A cell is inverted at most once per stroke.
+
+**Mirror H / V** use the matching native glyph codes for mosaic Char and Char Pixel drawing, including both axes together. This avoids virtual tile-flip flags and keeps the result representable by the native Level 1 glyph repertoire, subject to colour and attribute spacing constraints. The 64 patterns are closed under horizontal/vertical reflection and complement, but not under a per-cell 90-degree rotation. Double-height drawing and C64 modes retain their previous behaviour.
+
+Isolated checks using the actual reference glyph masks passed for all 64 patterns, all 3,072 Draw/Erase and mirror combinations, all inversions, boundary/legacy flip handling, and the Teletext-only Invert selector. Interactive browser validation of TEST478 is pending.
+
 ## FLASH (Blink)
 
 Open the Tile Editor when needed and set a character's animation to **Blink**. In Teletext the preview hides the foreground rather than inverting the bitmap; the synchronized cycle is 750 ms visible and 250 ms hidden. The original C64 Blink behaviour is unchanged.
@@ -52,13 +60,14 @@ The exporter reports the first affected row/column coordinates if ordinary spaci
 
 ## Validation and scope
 
-The Teletext editor features through TEST476 were developed and visually confirmed by the maintainer. Isolated tests cover the eight-colour palette, pair selection and drawing, 4:3 view and FLASH, native alpha/mosaic and height controls, exact raw file size, TTI escapes, independent decoding and incompatible layout warnings. TEST477 adds the New Project preset; desktop/mobile dialog construction and project arguments, restore-on-exit behaviour, and existing project routes passed isolated tests using the native dialog implementation. Interactive verification of the new selector is pending. Compatibility with every external Teletext receiver has not been established.
+The Teletext editor features through TEST476 were developed and visually confirmed by the maintainer. Isolated tests cover the eight-colour palette, pair selection and drawing, 4:3 view and FLASH, native alpha/mosaic and height controls, exact raw file size, TTI escapes, independent decoding and incompatible layout warnings. TEST477 adds the New Project preset; desktop/mobile dialog construction and project arguments, restore-on-exit behaviour, and existing project routes passed isolated tests using the native dialog implementation. The maintainer subsequently confirmed the new selector (PASS). Compatibility with every external Teletext receiver has not been established.
 
 ## Implementation
 
 The public build is on `gh-pages`. Teletext-specific hooks are isolated from the existing C64 export pipeline:
 
 - [Preset](../js/RICO_TELETEXT_NEW_PROJECT_TEST477.js)
+- [Native mosaic symmetry and Invert](../js/RICO_TELETEXT_MOSAIC_TEST478.js)
 - [Automatic palette and background](../js/RICO_TELETEXT_PALETTE_TEST474.js)
 - [Black border](../js/RICO_TELETEXT_BORDER_TEST469.js)
 - [Page proportions and FLASH](../js/RICO_TELETEXT_VIEW_TEST472.js)
