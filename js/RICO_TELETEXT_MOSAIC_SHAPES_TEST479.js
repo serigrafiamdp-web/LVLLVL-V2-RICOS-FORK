@@ -10,7 +10,7 @@
   function context(ed){
     if(!ed||!ed.graphic||ed.graphic.getType()==='sprite'||ed.type==='3d'||!ed.layers||!ed.tools||!ed.currentTile)return null;
     var layer=ed.layers.getSelectedLayerObject(),tools=ed.tools.drawTools;
-    if(!layer||layer.getType()!=='grid'||layer.getBlockModeEnabled()||!tools.drawCharacter||!/^(textmode|c64standard)$/.test(layer.getScreenMode()))return null;
+    if(!layer||layer.getType()!=='grid'||layer.getBlockModeEnabled()||!tools.drawCharacter||tools.ricoShapeCharPixel===false||!/^(textmode|c64standard)$/.test(layer.getScreenMode()))return null;
     var ts=layer.getTileSet(),brush=ed.currentTile.getCharacters();
     if(!tt.isTeletext(ts)||!brush||brush.length!==1||!brush[0]||brush[0].length!==1)return null;
     var id=brush[0][0];
