@@ -49,6 +49,7 @@ Updated: December 19, 2026.
 | **Four-sided Screen Dimensions** | Extend or adjust the artwork on any side, beyond a single C64 screen. |
 | **Rico's PETSCII Lathe** | Paint on a moving map with a stationary cursor, including Char Pixel quadrant drawing and erasing. |
 | **Char Pixel PETSCII Symmetry** | Draw and reflect all 16 native quadrant patterns as real C64 screen codes, without virtual flip flags in compatible charsets. |
+| **PETSCII Mosaic Line / Oval** | Draw connected figures on the 2×2 quadrant grid (80×50 logical pixels on a 40×25 screen) using native C64 screen codes. |
 | **Manual Scroll** | Experiment with directly controlled scrolling and map placement where supported. |
 
 ### Import, conversion and workspace
@@ -131,6 +132,12 @@ Char Pixel (O) draws using the four 4×4 quadrants of an 8×8 C64 character. The
 In compatible 8×8 Text Mode / C64 Standard grids, the tool verifies the 16 native patterns in the active charset and writes their actual C64 screen codes, including Mirror H, Mirror V and the combined reflection. It clears flip and rotation flags on those written cells instead of relying on virtual transformations. The original glyph bitmaps are not edited. The canonical screen codes for masks 0–15 (top-left, top-right, bottom-left, bottom-right as bits 0–3) are 32, 126, 124, 226, 123, 97, 255, 236, 108, 127, 225, 251, 98, 252, 254, 160. If those patterns are absent or another mode is used, the native drawing behavior remains in place; ROM-only output is not guaranteed in that case.
 
 This makes the affected character codes representable using an unmodified C64 charset. It does not certify all PRG export paths, raster timing, ECM or per-cell background combinations. Coordinate tests and 512 isolated Draw/Erase/mirror combinations passed; interactive browser and VICE regression checks are pending.
+
+### PETSCII mosaic geometry
+
+In compatible 8×8 C64 Standard or Text Mode grids with Color Per Cell and Block Mode off, select a quadrant mosaic and use **Line** or **Oval**. The tools rasterize at 2×2 subcell resolution rather than stamping the same character. The result is assembled from the 16 verified original PETSCII screen codes (normal and shifted sets), including Mirror H/V, outline/filled oval and Shift-expand from the centre. Existing same-foreground mosaics merge; a new foreground replaces the old blocks in that cell, as in Char Pixel. Non-mosaic brushes and the established Smart Rect workflow remain unchanged. No character bitmaps are edited and no virtual transform flags are generated. Multicolor, ECM and other incompatible modes retain their previous tools.
+
+TEST480 passed isolated native editor lifecycle and actual C64/shifted ROM-pattern tests, including preview/commit, selection and colour behavior, and original rectangle routes. Interactive verification is pending. [Implementation](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/js/RICO_C64_MOSAIC_SHAPES_TEST480.js).
 
 ### Character banks, Remix and Group Animate
 
