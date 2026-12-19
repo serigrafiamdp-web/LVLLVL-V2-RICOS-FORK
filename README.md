@@ -1,12 +1,12 @@
 # JAMES'S LVLLVL V2 — RICO'S FORK
 
-**Commodore 64 PETSCII, graphics, animation and native executable creation**
+**Commodore 64 PETSCII, graphics, animation, native executable creation and Teletext page design**
 
-An experimental creative environment built on [James's original LVLLVL](https://github.com/jaammees/lvllvl), extended by RICO with AI-assisted development. Draw, transform and animate character graphics, recover artwork from running C64 programs and export compatible projects as standalone C64 executables.
+An experimental creative environment built on [James's original LVLLVL](https://github.com/jaammees/lvllvl), extended by RICO with AI-assisted development. Draw, transform and animate character graphics, recover artwork from running C64 programs and export compatible projects as standalone C64 executables. Design independent Teletext Level 1 pages and export native page data as TTI or RAW BIN.
 
 **[Launch the online editor](https://serigrafiamdp-web.github.io/LVLLVL-V2-RICOS-FORK/)** · **[Live distribution](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/tree/gh-pages)** · **[Previous detailed documentation](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/5261e1048d2a23e116d1f9555ffdb64eab936b57/README.md)**
 
-Updated: December 13, 2026.
+Updated: December 19, 2026.
 
 ## Features at a glance
 
@@ -15,7 +15,7 @@ Updated: December 13, 2026.
 | Feature | What it lets you do |
 | --- | --- |
 | **BC MODE** | Use the mouse wheel to select characters without moving the drawing cursor. Disable it to restore normal zoom. |
-| **COLOR MODE** | Cycle through 16 colors with the mouse wheel; recolor foreground and background independently, including mirrored cells, without replacing characters. |
+| **COLOR MODE** | Cycle through 16 C64 or eight Teletext colors with the mouse wheel; recolor foreground and background independently, including mirrored cells, without replacing characters. |
 | **BC GROUP** | Browse ordered families of fills, lines, shades and edges. A character may appear in several families without changing its actual code. |
 | **Dual Charset Banks** | Work with two independent sets of 256 characters, with a total editing workspace of 512 glyphs and bank selection per frame. |
 | **Remix Tileset** | Combine and replace character patterns across banks and different character sets, including shifted variants. |
@@ -24,6 +24,18 @@ Updated: December 13, 2026.
 | **Local Tileset Library** | Save and reuse custom character sets in the browser. |
 | **Improved C64 Palettes** | Work with the 16 C64 colors using Colodore, Pepto or VICE palettes while retaining hardware color indices. |
 | **Rico's Decolorize** | Experiment with color reduction and remapping in the multicolor bitmap workflow. |
+
+### Teletext page design and export
+
+| Feature | What it lets you do |
+| --- | --- |
+| **TELETEXT** | Select a ready-to-draw 40×25 page in New Project, with the 12×20 tileset and eight RGB colours. |
+| **Teletext preview** | Draw with a 4:3 page display, black border and initial black backgrounds. |
+| **Normal / Double Height** | Browse the organised index and paint one-cell or complete two-cell alpha and mosaic glyphs. |
+| **FLASH** | Preview native Teletext foreground flashing without changing C64 Blink. |
+| **TTI / RAW BIN export** | Encode the current grid layer and frame as a Level 1 page, with native colour, FLASH and double-height controls. |
+
+[Teletext mode: user guide and format limitations](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/docs/TELETEXT_MODE.md).
 
 ### Animation and moving artwork
 
@@ -80,7 +92,7 @@ The original wheel workflow was confirmed by the maintainer locally and online. 
 
 ### COLOR MODE — cell recoloring with symmetry
 
-Enable **COLOR MODE** in the drawing toolbar beside **BC MODE**. The mouse wheel cycles through the 16 C64 color indices (0–15), wrapping at both ends. The small color indicator displays the selected index and swatch. Left-click paints the foreground; right-click paints the background. Hold either button and move the pointer to recolor continuously.
+Enable **COLOR MODE** in the drawing toolbar beside **BC MODE**. The mouse wheel cycles through the 16 C64 color indices (0–15), or eight Teletext colours (0–7) when the Teletext tileset is active, wrapping at both ends. The small color indicator displays the selected index and swatch. Left-click paints the foreground; right-click paints the background. Hold either button and move the pointer to recolor continuously.
 
 Unlike ordinary character drawing, this mode changes only the selected color channel of each existing cell. Character codes, glyph shapes, rotation, orientation and the other color channel remain unchanged. A stroke is recorded in the normal Undo history.
 
@@ -88,9 +100,17 @@ Unlike ordinary character drawing, this mode changes only the selected color cha
 
 COLOR MODE and BC MODE are mutually exclusive. Turning either mode on turns the other off. Selecting a different character automatically exits COLOR MODE; selecting another drawing tool also exits it. With both modes off, the mouse wheel controls normal zoom.
 
-The current scope is a 16-color Text Mode or C64 Standard grid with Color Per Cell and Block Mode off. Per-cell backgrounds can be edited in Text Mode without switching the document to native ECM. Hardware export remains subject to the existing C64 display-mode constraints; native ECM editing and export engines are not changed by this feature.
+The current scope is a compatible Text Mode or C64 Standard grid with Color Per Cell and Block Mode off, using either the 16-colour C64 palette or the eight-colour Teletext palette. Per-cell backgrounds can be edited in Text Mode without switching the document to native ECM. Hardware export remains subject to the existing C64 display-mode constraints; native ECM editing and export engines are not changed by this feature.
 
 Maintainer PASS for the original recoloring workflow and the subsequent mirror correction (December 7, 2026). Moving the mirror axes while COLOR MODE is active has not been separately verified.
+
+### Teletext — single-page design
+
+Select **TELETEXT** in **New Project → Mode** to start with a 40×25 page, black background and border, and the organised normal/double-height character index. The palette, COLOR MODE, page proportions and Blink preview adapt to the Teletext tileset without altering C64 behaviour. Double-height brushes place complete upper and lower cells with the drawing tools.
+
+Export through **Teletext Level 1 (TTI)...** or **Teletext 40x25 (RAW BIN)...**. The file contains only the selected grid layer and frame. Level 1 controls occupy character cells; leave space for colour, flashing and height changes and reserve the row below double-height characters. TTI reserves the first row for a receiver header. The exporter warns about non-exact ordinary layouts and rejects invalid double-height pairs. The original project is not modified.
+
+See the [Teletext mode guide](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/docs/TELETEXT_MODE.md) for setup, character organisation, FLASH, format details and limitations.
 
 ### Rico's Frame Ripper
 
@@ -158,6 +178,7 @@ The experimental large-group extension uses the same synchronized 1px Map Scroll
 
 | Area | Status |
 | --- | --- |
+| Teletext | Editor features through TEST476 maintainer PASS; Level 1 encoder and TEST477 preset isolated checks passed. New selector browser retest pending. |
 | COLOR MODE | Maintainer PASS for recoloring and Mirror H/V; included in the public build. |
 | BC MODE / BC GROUP | Original workflow maintainer PASS; native toolbar revision included in the release update, full browser retest pending. |
 | Frame Ripper / PETSCII Lathe | Maintainer-confirmed workflows, subject to supported modes. |
@@ -175,6 +196,7 @@ The public editor runs from **gh-pages**, while **main** preserves the upstream-
 
 - [James's original LVLLVL](https://github.com/jaammees/lvllvl) — credit for the original editor, graphics tools, assembler and architecture.
 - [Original and fork source map](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/main/docs/CODIGO_FUENTE_Y_RAMAS.md).
+- [Teletext mode — documentation and export formats](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/docs/TELETEXT_MODE.md).
 - [Active runtime and script order](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/index.html).
 - [Full technical feature inventory](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/docs/FEATURES_RICO_2026-11-17.md).
 - [Technical onboarding for Bass Cadet](https://github.com/serigrafiamdp-web/LVLLVL-V2-RICOS-FORK/blob/gh-pages/docs/START_HERE_BASS_CADET.md).
@@ -186,6 +208,6 @@ The public editor runs from **gh-pages**, while **main** preserves the upstream-
 
 Numbered TEST files are development iterations, not user-facing feature names. Many are active runtime components and must not be removed merely because of their names.
 
-When reporting an export issue, include mode, bank, map dimensions, Window, Scroll Area, frame count, direction, pixels/ticks, Group Animate, SID settings and VICE behavior.
+When reporting an export issue, include mode, bank, map dimensions, Window, Scroll Area, frame count, direction, pixels/ticks, Group Animate, SID settings and VICE behavior. For Teletext, include the selected frame/layer, dimensions, TTI or RAW BIN format, and any row/column warnings.
 
 **Original architecture: James. Experimental extensions and development: RICO, with AI assistance. BC drawing workflow inspiration and feedback: Bass Cadet / Susanna.**
