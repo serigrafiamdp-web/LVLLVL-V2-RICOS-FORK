@@ -28,6 +28,12 @@ Alternatively, select the **Teletext (12×20)** tileset in an existing Text Mode
 
 Isolated checks using the actual reference glyph masks passed for all 64 patterns, all 3,072 Draw/Erase and mirror combinations, all inversions, boundary/legacy flip handling, and the Teletext-only Invert selector. Interactive browser validation of TEST478 is pending.
 
+## Pixel-resolution geometric tools (TEST479)
+
+With a normal-height mosaic (or blank brush) selected and Tile enabled, **Line**, **Rectangle**, and **Oval** now rasterize on the same 2×3 subcell grid as Char Pixel (80×75 logical blocks for a standard page). Drag between individual mosaic blocks, even within a single character cell. Each affected cell is assembled from its resulting six-bit mask using an existing native glyph, not a repeated brush character. Filled and outline figures, Shift-expand from centre, Mirror H/V and the selection/Affects controls are supported. Same-foreground mosaics merge with the new blocks; a foreground change replaces the old mosaic within that cell, as in Char Pixel. Existing double-height pairs are protected. Selecting a letter or double-height brush preserves the original character-based shape workflow.
+
+The same raster is used for preview and commit; no new bitmap definitions or virtual flips are generated. Export still follows Level 1 spacing and colour restrictions. Native editor lifecycle tests and 1,250 symmetric connected ellipse cases passed; interactive verification of TEST479 remains pending.
+
 ## FLASH (Blink)
 
 Open the Tile Editor when needed and set a character's animation to **Blink**. In Teletext the preview hides the foreground rather than inverting the bitmap; the synchronized cycle is 750 ms visible and 250 ms hidden. The original C64 Blink behaviour is unchanged.
@@ -68,6 +74,7 @@ The public build is on `gh-pages`. Teletext-specific hooks are isolated from the
 
 - [Preset](../js/RICO_TELETEXT_NEW_PROJECT_TEST477.js)
 - [Native mosaic symmetry and Invert](../js/RICO_TELETEXT_MOSAIC_TEST478.js)
+- [Pixel-resolution geometric tools](../js/RICO_TELETEXT_MOSAIC_SHAPES_TEST479.js)
 - [Automatic palette and background](../js/RICO_TELETEXT_PALETTE_TEST474.js)
 - [Black border](../js/RICO_TELETEXT_BORDER_TEST469.js)
 - [Page proportions and FLASH](../js/RICO_TELETEXT_VIEW_TEST472.js)
