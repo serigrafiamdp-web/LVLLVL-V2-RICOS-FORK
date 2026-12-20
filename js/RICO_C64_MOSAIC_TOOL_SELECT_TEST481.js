@@ -1,4 +1,4 @@
-/* TEST481 — unified Char Pixel toggle for shape tools.
+/* TEST481 / TEST486 — unified Char Pixel toggle for shape tools; aligned native toolbar.
  * Starts enabled. OFF restores native character stamping, without modifying
  * the user's brush or the independent native Char Pixel tool. */
 (function(root){
@@ -44,6 +44,10 @@
         input.parentNode.style.display=visible?'':'none';
       }
     });
+    // Match Filled and the native Affects controls: the label is nested in a
+    // flex item, rather than stretched as a flex item itself.
+    var desktopWrap=document.getElementById('ricoShapePixelWrap486');
+    if(desktopWrap)desktopWrap.style.display=visible?'inline-block':'none';
     var legacy=document.getElementById('smartRect');
     if(legacy)legacy.style.display=tools.tool==='rect'&&!visible?'inline-block':'none';
   }
@@ -62,8 +66,9 @@
   if(typeof g_htmlCache!=='undefined'){
     var desktop='html/textMode/toolSettings.html',mobile='html/textMode/toolSettingsMobile.html';
     var label='<label class="cb-container" style="display:none;white-space:nowrap;margin-right:8px" title="Use native mosaic pixels for shape tools; disable to stamp the selected tile">Char Pixel <input type="checkbox" id="ricoShapePixel481" checked="checked" class="checkbox"/> <span class="checkmark"></span></label>';
+    var desktopControl='<div id="ricoShapePixelWrap486" style="display:none;white-space:nowrap;margin-right:8px">'+label.replace(';white-space:nowrap;margin-right:8px','')+'</div>';
     if(g_htmlCache[desktop])g_htmlCache[desktop]=g_htmlCache[desktop].replace(
-      /(<div id="shapeFillSetting"[^>]*>[\s\S]*?<\/div>)/,'$1'+label);
+      /(<div id="shapeFillSetting"[^>]*>[\s\S]*?<\/div>)/,'$1'+desktopControl);
     if(g_htmlCache[mobile])g_htmlCache[mobile]=g_htmlCache[mobile].replace(
       /(<label[^>]*id="drawFillMobileContainer"[^>]*>[\s\S]*?<\/label>)/,'$1'+label.replace('ricoShapePixel481','ricoShapePixelMobile481'));
   }
