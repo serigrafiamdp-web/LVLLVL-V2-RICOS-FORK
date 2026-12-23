@@ -111,7 +111,7 @@ function compute(ed,s,draft,force){
  if(!force&&!contextChanged&&now()<s.next)return s.result;
  s.next=now()+DELAY;s.layer=l;s.ts=ts;s.frame=f;s.lastFormat=s.format;s.draft=!!draft.draft;
  try{
-  var src=exp.readFrame(ed,draft.reader),enc=exp.encodeScreen(src,s.format,s.cache);
+  var diagnostics=[],src=exp.readFrame(ed,draft.reader,diagnostics),enc=exp.encodeScreen(src,s.format,s.cache,diagnostics);
   var offset=s.format==='tti'&&src.height<H?1:0;
   var controls=[],diff=enc.difference.slice(),count=0;
   for(var y=0;y<H;y++)for(var x=0;x<W;x++){
@@ -120,7 +120,7 @@ function compute(ed,s,draft,force){
   }
   var pageKey=enc.page.map(function(r){return Array.from(r).join(',');}).join('|');
   if(pageKey!==s.pageKey||!s.rows){s.rows=decodePage(enc.page);s.pageKey=pageKey;s.canvases=null;}
-  s.result={src:src,enc:enc,offset:offset,controls:controls,difference:diff,count:count,rows:s.rows};
+  s.result={src:src,enc:enc,offset:offset,controls:controls,difference:diff,count:count,rows:s.rows,invalidRows:enc.invalidRows||{},diagnostics:diagnostics};
   s.error='';return s.result;
  }catch(e){
   s.error=String(e&&e.message||e);s.result=null;return null;
@@ -140,7 +140,7 @@ function controlsHTML(suffix){
  '<label class="cb-container" title="Show the real output of the selected Teletext export format">HW Preview <input type="checkbox" id="ricoTTHardware488'+suffix+'" class="checkbox"/><span class="checkmark"></span></label>'+
  '<label class="cb-container" title="Amber: spacing control; red: artwork or FLASH could not be reproduced">Codes <input type="checkbox" id="ricoTTCodes488'+suffix+'" class="checkbox"/><span class="checkmark"></span></label>'+
  '<select id="ricoTTFormat488'+suffix+'" title="TTI reserves row 0 for the broadcast header. RAW BIN uses all 25 rows." style="display:none;font-size:11px;max-width:66px"><option value="tti">TTI</option><option value="bin">BIN</option></select>'+
- '<span id="ricoTTStatus488'+suffix+'" style="font-size:11px;max-width:65px;overflow:hidden;text-overflow:ellipsis;display:none;cursor:help"></span></div>';
+ '<span id="ricoTTStatus488'+suffix+'" role="button" tabindex="0" style="font-size:11px;max-width:79px;overflow:hidden;text-overflow:ellipsis;display:none;cursor:help"></span></div>';
 }
 if(typeof g_htmlCache!=='undefined'){
  var p='html/textMode/toolSettings.html',m='html/textMode/toolSettingsMobile.html';
@@ -164,15 +164,41 @@ function sync(ed,s){
 }
 function report(s,r,draft){
  if(draft.suspend){s.status='Draft';s.message='Native tool preview; hardware preview updates when the operation is committed.';s.warning=false;return;}
- if(!r){s.status='! Error';s.message=s.error;s.warning=true;return;}
- var n=r.difference.length,header=r.enc.skippedHeader;
- s.status=n||header?'! '+(n+(header?1:0)):r.count+' ctrl';
- s.warning=!!(n||header);
+ if(!r){s.status='! Error';s.message=s.error+'\nClick for details.';s.warning=true;return;}
+ var n=r.difference.length,header=r.enc.skippedHeader,bad=Object.keys(r.invalidRows).map(Number).sort(function(a,b){return a-b;});
+ s.status=bad.length?'! Row '+(bad[0]+1)+(bad.length>1?'+':''):n||header?'! '+(n+(header?1:0)):r.count+' ctrl';
+ s.warning=!!(bad.length||n||header);
  s.message=r.count+' spacing control code(s); '+n+' differing cell(s).'+
- (header?' TTI omits the artwork in the first row (broadcast header).':'')+
- (r.offset?' TTI reserves header row; artwork starts at page row 1.':'')+
- (draft.draft?' Draft: simulated from the active tool preview.':'')+
- (n?' First: '+r.difference.slice(0,8).map(function(d){return '('+(d.y+1)+','+(d.x+1)+')';}).join(' '):'');
+ (bad.length?'\nCannot export row(s) '+bad.map(function(y){return y+1;}).join(', ')+'. Red outlined rows show the original artwork, not hardware output. All other rows remain simulated.\n'+
+  r.diagnostics.slice(0,6).map(function(d){return d.message;}).join('\n')+
+  (r.diagnostics.length>6?'\n'+(r.diagnostics.length-6)+' more issue(s).':''):'')+
+ (header?'\nTTI omits the artwork in the first row (broadcast header).':'')+
+ (r.offset?'\nTTI reserves header row; artwork starts at page row 1.':'')+
+ (draft.draft?'\nDraft: simulated from the active tool preview.':'')+
+ (n?'\nFirst differing cells: '+r.difference.slice(0,8).map(function(d){return '('+(d.y+1)+','+(d.x+1)+')';}).join(' '):'');
+}
+function drawValid(ctx,r,c,x,y,scale){
+ // Leave the actual free editor visible only on unencodable rows. Never
+ // paint a blank placeholder as if it were accurate hardware output.
+ var w=r.src.width*CW,h=CH,from=0;
+ for(var i=0;i<=r.src.height;i++){
+  if(i===r.src.height||r.invalidRows[i]){
+   if(i>from)ctx.drawImage(c,0,(from+r.offset)*h,w,(i-from)*h,x,y+from*h*scale,w*scale,(i-from)*h*scale);
+   from=i+1;
+  }
+ }
+}
+function drawInvalid(ctx,r,x,y,scale){
+ var w=CW*scale,h=CH*scale;
+ ctx.strokeStyle='#ff5362';ctx.lineWidth=2;
+ Object.keys(r.invalidRows).forEach(function(key){
+  var n=Number(key);if(n<0||n>=r.src.height)return;
+  ctx.setLineDash([5,3]);ctx.strokeRect(x+1,y+n*h+1,Math.max(0,r.src.width*w-2),Math.max(0,h-2));ctx.setLineDash([]);
+ });
+ r.diagnostics.forEach(function(d){
+  if(!Number.isInteger(d.x)||!Number.isInteger(d.y)||d.x<0||d.x>=r.src.width||d.y<0||d.y>=r.src.height)return;
+  ctx.strokeRect(x+d.x*w+1,y+d.y*h+1,Math.max(0,w-2),Math.max(0,h-2));
+ });
 }
 function drawCodes(ctx,r,s,x,y,scale){
  var w=CW*scale,h=CH*scale;
@@ -221,10 +247,11 @@ proto.drawGrid=function(x,y,w,h){
    if(s.hardware){
     var hidden=view.phase(now()),c=canvases(s)[hidden];
     ctx.imageSmoothingEnabled=false;
-    ctx.drawImage(c,0,r.offset*CH,r.src.width*CW,r.src.height*CH,x,y,r.src.width*CW*scale,r.src.height*CH*scale);
+    drawValid(ctx,r,c,x,y,scale);
     if(!draft.draft)cursor(this,x,y,scale,r);
    }
    if(s.codes)drawCodes(ctx,r,s,x,y,scale);
+   if(Object.keys(r.invalidRows).length)drawInvalid(ctx,r,x,y,scale);
   }finally{ctx.restore();ctx.beginPath();}
  }
  return oldGrid.apply(this,arguments);
@@ -233,13 +260,23 @@ function change(ed,prop,value){
  var s=getState(ed);s[prop]=value;s.next=0;s.error='';s.status='';s.message='';
  if(ed.graphic&&ed.graphic.redraw)ed.graphic.redraw();sync(ed,s);
 }
-if(typeof document!=='undefined')document.addEventListener('change',function(e){
+if(typeof document!=='undefined'){
+function showDetails(e){
+ var t=e.target,ed=root.g_app&&root.g_app.textModeEditor;
+ if(!t||!/^ricoTTStatus488(?:Mobile)?$/.test(t.id)||!ed||!active(ed))return;
+ if(e.type==='keydown'&&e.key!=='Enter'&&e.key!==' ')return;
+ if(e.stopPropagation)e.stopPropagation();if(e.preventDefault)e.preventDefault();
+ var s=getState(ed);if(s.message&&root.alert)root.alert(s.message);
+}
+document.addEventListener('click',showDetails);document.addEventListener('keydown',showDetails,true);
+document.addEventListener('change',function(e){
  var t=e.target,id=t&&t.id,ed=root.g_app&&root.g_app.textModeEditor;
  if(!ed||!active(ed)||!id)return;
  if(/^ricoTTHardware488(?:Mobile)?$/.test(id))change(ed,'hardware',!!t.checked);
  if(/^ricoTTCodes488(?:Mobile)?$/.test(id))change(ed,'codes',!!t.checked);
  if(/^ricoTTFormat488(?:Mobile)?$/.test(id))change(ed,'format',t.value==='bin'?'bin':'tti');
 });
-root.RICO_TEST488_HARDWARE={decodeRow:decodeRow,decodePage:decodePage,raster:raster,cachedEncoder:cachedEncoder,compute:compute,draftReader:draftReader,state:getState,change:change,controlsHTML:controlsHTML};
-console.info('[TEST488] Teletext hardware preview: exact export bytes, independent control/error overlay, TTI/BIN.');
+}
+root.RICO_TEST488_HARDWARE={decodeRow:decodeRow,decodePage:decodePage,raster:raster,cachedEncoder:cachedEncoder,compute:compute,draftReader:draftReader,state:getState,change:change,controlsHTML:controlsHTML,drawValid:drawValid,report:report};
+console.info('[TEST489] Teletext hardware preview: retain valid rows and locate unencodable artwork. Strict TTI/BIN export unchanged.');
 })(window);
