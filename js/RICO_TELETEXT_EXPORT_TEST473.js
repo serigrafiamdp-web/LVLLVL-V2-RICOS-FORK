@@ -297,7 +297,7 @@
     }
     return TO_TT[n];
   }
-  function readFrame(ed){
+  function readFrame(ed,readCell){
     var tt=root.RICO_TEST468_TELETEXT,l=getLayer(ed);
     if(!active(ed))throw Error('Select the Teletext (12x20) tileset first.');
     if(!tt.isPalette(l.getColorPalette()))throw Error('The active layer must use the 8-color Teletext palette.');
@@ -310,7 +310,7 @@
     for(var y=0;y<h;y++){
       var row=[];
       for(var x=0;x<w;x++){
-        var c=l.getCell({x:x,y:y,frame:frame});
+        var c=readCell?readCell(l,x,y,frame):l.getCell({x:x,y:y,frame:frame});
         if(!c){row.push(uniform(colorIndex(fb,true,x,y,bad)));continue;}
         var code=c.t, fh=!!(flip&&c.fh),fv=!!(flip&&c.fv),key=code+':'+(+fh)+':'+(+fv);
         var mi=cache[key];
@@ -368,7 +368,7 @@
     return {rows:rows,width:w,height:h,frame:frame,layer:l,doubleRows:doubleRows,reserved:reserved};
   }
   function isVisible(c){return solidCost(c,0)>0;}
-  function encodeScreen(src,format){
+  function encodeScreen(src,format,rowEncoder){
     var page=[],diff=[],skippedHeader=false;
     var offset=format==='tti'&&src.height<HEIGHT?1:0;
     if(format==='tti'&&src.height===HEIGHT)
@@ -380,7 +380,7 @@
       var cells=sy>=0&&sy<src.height?src.rows[sy]:[];
       if(format==='tti'&&y===0)cells=[];
       if(src.reserved&&src.reserved[sy])cells=[];
-      var encoded=encodeRow(cells,!!(src.doubleRows&&src.doubleRows[sy]));
+      var encoded=(rowEncoder||encodeRow)(cells,!!(src.doubleRows&&src.doubleRows[sy]));
       if(encoded.impossible)throw Error('Row '+(sy+1)+' has no exact Level 1 double-height encoding. Leave blank cells before the first double-height glyph and around color, FLASH or height changes.');
       page.push(encoded.bytes);
       encoded.difference.forEach(function(d){var item={x:d.x,y:sy,error:d.error};if(d.flashError)item.flashError=d.flashError;diff.push(item);});
