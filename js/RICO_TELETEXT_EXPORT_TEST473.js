@@ -297,7 +297,7 @@
     }
     return TO_TT[n];
   }
-  function readFrame(ed,readCell){
+  function readFrame(ed,readCell,diagnostics){
     var tt=root.RICO_TEST468_TELETEXT,l=getLayer(ed);
     if(!active(ed))throw Error('Select the Teletext (12x20) tileset first.');
     if(!tt.isPalette(l.getColorPalette()))throw Error('The active layer must use the 8-color Teletext palette.');
@@ -306,6 +306,15 @@
     var w=Number(l.getGridWidth()),h=Number(l.getGridHeight());
     if(!Number.isInteger(w)||!Number.isInteger(h)||w<1||w>WIDTH||h<1||h>HEIGHT)throw Error('Teletext supports up to 40 columns x 25 rows. Resize the artwork before export.');
     var ts=l.getTileSet(),frame=ed.graphic.getCurrentFrame(),fb=l.getBackgroundColor(frame);
+    // TEST489: diagnostic-only mode may isolate invalid rows. Normal export
+    // never receives diagnostics and must still reject invalid artwork.
+    var preview=Array.isArray(diagnostics),invalidRows=Object.create(null);
+    function problem(message,ys,x,y){
+      if(!preview)throw Error(message);
+      var affected=ys.filter(function(n){return n>=0&&n<h;});
+      affected.forEach(function(n){invalidRows[n]=true;});
+      diagnostics.push({message:message,rows:affected,x:x,y:y});
+    }
     var rows=[],bad=[],rotated=[],flip=l.getHasTileFlip&&l.getHasTileFlip(),rotate=l.getHasTileRotate&&l.getHasTileRotate(),cache=Object.create(null);
     for(var y=0;y<h;y++){
       var row=[];
@@ -330,9 +339,9 @@
         var item=target(mi.mask,mi.ones,f,b,mi.flash);
         var index=root.RICO_TEST473_INDEX,half=index&&index.half(ts,code);
         if(half){
-          if(fh||fv||(rotate&&c.rz))throw Error('Double-height glyphs cannot be flipped or rotated. Row '+(y+1)+', column '+(x+1)+'.');
+          if(fh||fv||(rotate&&c.rz))problem('Double-height glyphs cannot be flipped or rotated. Row '+(y+1)+', column '+(x+1)+'.',[y,y+(half.isBottom?-1:1)],x,y);
           var base=ts.tileData[half.source].data[0],source=maskInfo(base);
-          if(maskInfo(index.stretched(base,half.isBottom)).mask!==mi.mask)throw Error('Edited double-height half cannot be represented natively. Row '+(y+1)+', column '+(x+1)+'.');
+          if(maskInfo(index.stretched(base,half.isBottom)).mask!==mi.mask)problem('Edited double-height half cannot be represented natively. Row '+(y+1)+', column '+(x+1)+'.',[y,y+(half.isBottom?-1:1)],x,y);
           item.half=half;item.base=source;item.rawFlash=mi.flash;
         }
         row.push(item);
@@ -341,9 +350,13 @@
     }
     if(bad.length){
       var b=bad[0];
-      throw Error(bad.length+' color value(s) outside 0–7. First: row '+(b.y+1)+', column '+(b.x+1)+' (color '+b.color+'). Recolor these cells using the Teletext palette.');
+      if(!preview)throw Error(bad.length+' color value(s) outside 0–7. First: row '+(b.y+1)+', column '+(b.x+1)+' (color '+b.color+'). Recolor these cells using the Teletext palette.');
+      bad.forEach(function(b){problem('Color '+b.color+' outside 0–7 at row '+(b.y+1)+', column '+(b.x+1)+'. Use the Teletext palette.',[b.y],b.x,b.y);});
     }
-    if(rotated.length)throw Error('Rotated glyphs are not supported in this first Level 1 export. First: row '+(rotated[0].y+1)+', column '+(rotated[0].x+1)+'.');
+    if(rotated.length){
+      if(!preview)throw Error('Rotated glyphs are not supported in this first Level 1 export. First: row '+(rotated[0].y+1)+', column '+(rotated[0].x+1)+'.');
+      rotated.forEach(function(b){problem('Rotated glyph at row '+(b.y+1)+', column '+(b.x+1)+'.',[b.y],b.x,b.y);});
+    }
     // Resolve pairs to one native glyph. The next scanline row is reserved
     // by Level 1, including columns which did not contain double-height text.
     var reserved=Object.create(null),doubleRows=Object.create(null);
@@ -351,41 +364,64 @@
       if(reserved[y])continue;
       var row=rows[y],hasDouble=row.some(function(c){return !!c.half;});
       if(!hasDouble)continue;
-      if(y===h-1)throw Error('Double height needs an entire row below row '+(y+1)+'.');
+      if(preview&&!row.some(function(c){return c.half&&!c.half.isBottom;})){
+        // Orphan lower halves do not consume another, unrelated row.
+        row.forEach(function(c,x){if(c.half)problem('Orphan double-height bottom half at row '+(y+1)+', column '+(x+1)+'.',[y],x,y);});
+        continue;
+      }
+      if(y===h-1){problem('Double height needs an entire row below row '+(y+1)+'.',[y],null,y);continue;}
       var lower=rows[y+1];
       for(var x=0;x<w;x++){
         var a=row[x],b=lower[x];
         if(a.half){
-          if(a.half.isBottom||!b.half||!b.half.isBottom||b.half.top!==a.half.top||a.fg!==b.fg||a.bg!==b.bg||a.rawFlash!==b.rawFlash)
-            throw Error('Incomplete or inconsistent double-height pair at row '+(y+1)+', column '+(x+1)+'. Paint both halves together with the same colors and Blink.');
+          if(a.half.isBottom||!b.half||!b.half.isBottom||b.half.top!==a.half.top||a.fg!==b.fg||a.bg!==b.bg||a.rawFlash!==b.rawFlash){
+            problem('Incomplete or inconsistent double-height pair at row '+(y+1)+', column '+(x+1)+'. Paint both halves together with the same colors and Blink.',[y,y+1],x,y);continue;
+          }
           var t=target(a.base.mask,a.base.ones,a.fg,a.bg,a.rawFlash);t.double=true;row[x]=t;
         }else if(b.half||solidCost(b,a.bg)!==0){
-          throw Error('Row '+(y+2)+' is reserved by Teletext double height. Remove other artwork at column '+(x+1)+' and match the background above.');
+          problem('Row '+(y+2)+' is reserved by Teletext double height. Remove other artwork at column '+(x+1)+' and match the background above.',[y,y+1],x,y+1);
         }
       }
-      doubleRows[y]=true;reserved[y+1]=true;
+      if(preview&&(invalidRows[y]||invalidRows[y+1])){invalidRows[y]=true;invalidRows[y+1]=true;}
+      else doubleRows[y]=true;
+      reserved[y+1]=true;
     }
-    return {rows:rows,width:w,height:h,frame:frame,layer:l,doubleRows:doubleRows,reserved:reserved};
+    var result={rows:rows,width:w,height:h,frame:frame,layer:l,doubleRows:doubleRows,reserved:reserved};
+    if(preview)result.invalidRows=invalidRows;
+    return result;
   }
   function isVisible(c){return solidCost(c,0)>0;}
-  function encodeScreen(src,format,rowEncoder){
-    var page=[],diff=[],skippedHeader=false;
+  function encodeScreen(src,format,rowEncoder,diagnostics){
+    var page=[],diff=[],skippedHeader=false,preview=Array.isArray(diagnostics),invalidRows=Object.assign(Object.create(null),src.invalidRows||{});
+    function problem(message,ys,y){
+      if(!preview)throw Error(message);
+      var affected=ys.filter(function(n){return n>=0&&n<src.height;});
+      affected.forEach(function(n){invalidRows[n]=true;});
+      diagnostics.push({message:message,rows:affected,y:y,x:null});
+    }
+    if(!preview&&Object.keys(invalidRows).length)throw Error('Teletext preview contains invalid rows. Correct the artwork before export.');
     var offset=format==='tti'&&src.height<HEIGHT?1:0;
     if(format==='tti'&&src.height===HEIGHT)
       skippedHeader=(src.rows[0]||[]).some(isVisible);
-    if(format==='tti'&&offset===0&&src.doubleRows&&src.doubleRows[0])throw Error('TTI header row cannot contain a double-height glyph. Move it below the header or export RAW BIN.');
-    Object.keys(src.doubleRows||{}).forEach(function(key){if(Number(key)+offset+1>=HEIGHT)throw Error('Double-height pair exceeds the 25-row Teletext page.');});
+    if(format==='tti'&&offset===0&&src.doubleRows&&src.doubleRows[0])problem('TTI header row cannot contain a double-height glyph. Move it below the header or export RAW BIN.',[0,1],0);
+    Object.keys(src.doubleRows||{}).forEach(function(key){var sy=Number(key);if(sy+offset+1>=HEIGHT)problem('Double-height pair exceeds the 25-row Teletext page.',[sy,sy+1],sy);});
     for(var y=0;y<HEIGHT;y++){
       var sy=y-offset;
       var cells=sy>=0&&sy<src.height?src.rows[sy]:[];
       if(format==='tti'&&y===0)cells=[];
       if(src.reserved&&src.reserved[sy])cells=[];
+      if(preview&&invalidRows[sy]){page.push(new Uint8Array(WIDTH).fill(0x20));continue;}
       var encoded=(rowEncoder||encodeRow)(cells,!!(src.doubleRows&&src.doubleRows[sy]));
-      if(encoded.impossible)throw Error('Row '+(sy+1)+' has no exact Level 1 double-height encoding. Leave blank cells before the first double-height glyph and around color, FLASH or height changes.');
+      if(encoded.impossible){
+        problem('Row '+(sy+1)+' has no exact Level 1 double-height encoding. Leave blank cells before the first double-height glyph and around color, FLASH or height changes.',[sy,sy+1],sy);
+        page.push(new Uint8Array(WIDTH).fill(0x20));continue;
+      }
       page.push(encoded.bytes);
       encoded.difference.forEach(function(d){var item={x:d.x,y:sy,error:d.error};if(d.flashError)item.flashError=d.flashError;diff.push(item);});
     }
-    return {page:page,difference:diff,skippedHeader:skippedHeader};
+    var result={page:page,difference:diff,skippedHeader:skippedHeader};
+    if(preview)result.invalidRows=invalidRows;
+    return result;
   }
   function rawBytes(page){
     var bytes=new Uint8Array(WIDTH*HEIGHT);
