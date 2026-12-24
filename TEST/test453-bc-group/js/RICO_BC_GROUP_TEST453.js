@@ -188,6 +188,13 @@
   // TEST459: use the native movable mirror axes, but recolor each target's own glyph.
   // Never use Grid2d.setMirrorCells here: it copies/transforms the source glyph.
   function paintMirrored(h,x,y){
+    var strict=window.RICO_TEST490_STRICT;
+    if(strict&&strict.enabled(h.ed)){
+      var r=strict.transact(h.ed,function(){return paintMirroredUnchecked(h,x,y,true);});return r.ok&&r.value;
+    }
+    return paintMirroredUnchecked(h,x,y,false);
+  }
+  function paintMirroredUnchecked(h,x,y,paired){
     var tools=h.ed.tools.drawTools;
     var xs=[x],ys=[y];
     if(tools.mirrorH&&Number.isFinite(tools.mirrorHX)){
@@ -200,7 +207,10 @@
     }
     var changed=false;
     for(var j=0;j<ys.length;j++)for(var i=0;i<xs.length;i++){
-      changed=paintCell(h,xs[i],ys[j])||changed;
+      var xx=xs[i],yy=ys[j],c=h.layer.getCell({x:xx,y:yy,frame:h.frame});
+      var index=paired&&window.RICO_TEST473_INDEX,half=index&&c&&index.half(h.layer.getTileSet(),c.t);
+      changed=paintCell(h,xx,yy)||changed;
+      if(half)changed=paintCell(h,xx,yy+(half.isBottom?-1:1))||changed;
     }
     return changed;
   }
