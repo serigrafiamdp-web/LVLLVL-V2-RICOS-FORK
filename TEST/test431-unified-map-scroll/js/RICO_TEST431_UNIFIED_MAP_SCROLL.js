@@ -539,11 +539,12 @@ var state={route:'idle',lastError:'',exports:0,reason:'',decision:null};
 function geometry(self){
  var g=self.editor.graphic,f=g.frames[0],W=g.getGridWidth(),H=g.getGridHeight();
  var w=f.ricoWindowDimensionV1,ar=f.ricoScrollAreaV1,implicit=[],normalized=null;
- if(W>=40&&H>=25){
+ var cfg=f.ricoMapScrollV1||{},dir=DIR[cfg.type],minH=dir&&dir[1]&&Number(cfg.pixelsPerStep)<8&&cfg.diagonalEdgeMask!==false?24:25;
+ if(W>=40&&H>=minH){
   if(w==null){w={x:0,y:0,width:W,height:H};implicit.push('Window');}
   if(ar==null){ar={x:0,y:0,width:W,height:H};implicit.push('Scroll Area');}
  }
- if(w&&[w.x,w.y,w.width,w.height].every(Number.isInteger)&&w.width>=40&&w.height>=25&&
+ if(w&&[w.x,w.y,w.width,w.height].every(Number.isInteger)&&w.width>=40&&w.height>=minH&&
     w.x>=0&&w.y>=0&&w.x+w.width<=W&&w.y+w.height<=H&&(w.width!==40||w.height!==25)){
   normalized=Object.assign({},w);
   // Preserve TEST397's one-column horizontal preview guard. For all other
@@ -551,7 +552,7 @@ function geometry(self){
   var guard=w.width===41&&w.height===25&&f.ricoMapScrollV1&&f.ricoMapScrollV1.type==='left'?1:0;
   w=Object.assign({},w,{x:w.x+guard,width:40,height:25,clearOutside:false});
  }
- return {w:w,ar:ar,W:W,H:H,implicit:implicit,normalized:normalized};
+ return {w:w,ar:ar,W:W,H:H,implicit:implicit,normalized:normalized,minH:minH,visibleHeight:normalized&&normalized.height===24?24:25};
 }
 var DIR={left:[-1,0],right:[1,0],up:[0,-1],down:[0,1],
  'diag-up-left':[-1,-1],'diag-up-right':[1,-1],'diag-down-left':[-1,1],'diag-down-right':[1,1],
@@ -640,8 +641,8 @@ function assess(self,args,withSID){
  if(!ed.layers.getLayers||!Array.isArray(ed.layers.getLayers())||ed.layers.getLayers().filter(function(k){return k&&k.type==='grid';}).length!==1)return no('requires exactly one grid layer');
  var f=fs[0],cfg=f.ricoMapScrollV1||{},geo=geometry(self),w=geo.w,ar=geo.ar,W=geo.W,H=geo.H;
  if(!DIR[cfg.type]||((DIR[cfg.type][0]&&DIR[cfg.type][1])&&cfg.diagonalEdgeMask===false)||!valid(Number(cfg.pixelsPerStep),1,8)||!valid(Number(cfg.ticksPerStep),1,255)||Number(f.charsetBank||1)!==1)return no('direction, step, ticks or bank unsupported');
- if(!w||!ar||w.width!==40||w.height!==25||!valid(ar.width,40,127)||!valid(ar.height,25,127)||ar.width*ar.height>4096)return no('requires 40x25 viewport and valid source dimensions');
- if(![w.x,w.y,ar.x,ar.y].every(Number.isInteger)||ar.x<0||ar.y<0||ar.x+ar.width>W||ar.y+ar.height>H||w.x<ar.x||w.y<ar.y||w.x+40>ar.x+ar.width||w.y+25>ar.y+ar.height)return no('invalid or out-of-bounds rectangles');
+ if(!w||!ar||w.width!==40||w.height!==25||!valid(ar.width,40,127)||!valid(ar.height,geo.minH,127)||ar.width*ar.height>4096)return no('requires 40x25 viewport and valid source dimensions');
+ if(![w.x,w.y,ar.x,ar.y].every(Number.isInteger)||ar.x<0||ar.y<0||ar.x+ar.width>W||ar.y+ar.height>H||w.x<ar.x||w.y<ar.y||w.x+40>ar.x+ar.width||w.y+geo.visibleHeight>ar.y+ar.height)return no('invalid or out-of-bounds rectangles');
  if(args&&((args.gridWidth&&Number(args.gridWidth)!==40&&!(geo.normalized&&Number(args.gridWidth)===geo.normalized.width))||(args.gridHeight&&Number(args.gridHeight)!==25&&!(geo.normalized&&Number(args.gridHeight)===geo.normalized.height))||(args.mode&&!['standard','c64standard','extended'].includes(args.mode))||(args.type&&args.type!=='prg')||(!withSID&&(args.sidData||args.musicData||args.music==='sid'||args.music==='yes'))))return no('export format, mode or SID request outside scope');
  var sid=window.RICO_TEST207_ORIGINAL_SID,st=sid&&sid.getState&&sid.getState();if(!withSID&&st&&st.enabled)return no('SID active');
  if(l.getColorPerMode&&l.getColorPerMode()!=='cell'||l.getBlockModeEnabled&&l.getBlockModeEnabled())return no('requires per-cell color and no block mode');
@@ -689,6 +690,33 @@ function collect(self,args,check){
  return {type:cfg.type,dx:dir[0],dy:dir[1],w:ar.width,h:ar.height,x:w.x-ar.x,y:w.y-ar.y,ticks:Number(cfg.ticksPerStep),pixels:Number(cfg.pixelsPerStep),bg:Number(l.getBackgroundColor(0)),border:Number(l.getBorderColor(0))&15,chars:chars,colors:colors,uniform:colors.every(function(c){return c===colors[0];}),charset:charset,ecm:!!check.ecm,backgrounds:check.ecm&&check.ecm.backgrounds,glyphs:check.ecm&&check.ecm.glyphs,normalized:geo.normalized,group466:window.RICO_GROUP466.plan(ts)};
 }
 function viewport(d,x,y){var chars=[],colors=[];for(var r=0;r<25;r++)for(var c=0;c<40;c++){var i=mod(y+r,d.h)*2*d.w+mod(x+c,d.w);chars.push(d.chars[i]);colors.push(d.colors[i]);}return{chars:chars,colors:colors};}
+// TEST493: prefetch the correct origin/direction before the next frame starts.
+// Only used for validated, identical-artwork schedules of fine scrolling.
+function schedule493(out,d){
+ var sc=d.schedule;
+ out.push('scheduleNext493',' ldx scheduleFrame493',' stx nextFrame493',
+  ' lda remainHi493',' bne scheduleMove493',' lda remainLo493',' cmp #$01',' bne scheduleMove493',
+  ' inx',' cpx #'+b(sc.length),' bcc scheduleWrap493',' ldx #$00','scheduleWrap493',' stx nextFrame493',
+  ' lda #'+b(d.x),' sta nextX462',' lda #'+b(d.y),' sta nextY462',' rts',
+  'scheduleMove493');
+ function move(axis,name,limit){
+  out.push(' lda phase'+axis+'493,x',' beq scheduleDec'+axis,
+    ' inc '+name,' lda '+name,' cmp #'+b(limit),' bcc scheduleDone'+axis,
+    ' lda #$00',' sta '+name,' jmp scheduleDone'+axis,
+    'scheduleDec'+axis,' lda '+name,' bne scheduleDoDec'+axis,' lda #'+b(limit),' sta '+name,
+    'scheduleDoDec'+axis,' dec '+name,'scheduleDone'+axis);
+ }
+ move('X','nextX462',d.w);move('Y','nextY462',d.h);
+ out.push(' rts','scheduleCommit493',' lda nextFrame493',' cmp scheduleFrame493',' beq scheduleCount493',
+  ' sta scheduleFrame493',' tax',' lda durLo493,x',' sta remainLo493',' lda durHi493,x',' sta remainHi493',' rts',
+  'scheduleCount493',' lda remainLo493',' bne scheduleLow493',' dec remainHi493','scheduleLow493',' dec remainLo493',' rts',
+  'scheduleFrame493','!byte $00','nextFrame493','!byte $00',
+  'remainLo493','!byte '+b(sc[0].steps),'remainHi493','!byte '+b(sc[0].steps>>8),
+  'phaseX493');bytes(out,sc.map(function(f){return f.dx<0?7:0;}));
+ out.push('phaseY493');bytes(out,sc.map(function(f){return f.dy<0?7:0;}));
+ out.push('durLo493');bytes(out,sc.map(function(f){return f.steps&255;}));
+ out.push('durHi493');bytes(out,sc.map(function(f){return f.steps>>8;}));
+}
 function build(d){
  var out=['; TEST462 PAL: prefetch hidden screen, uniform color fast path, raster-safe coarse commit','*=$0801','!byte $0b,$08,$0a,$00,$9e,$38,$31,$39,$32,$00,$00,$00',
  '*=$2000','src462=$02','col462=$04','dst462=$06','shadow462=$08','row462=$0a','left462=$0b',
@@ -696,6 +724,7 @@ function build(d){
  ' lda $dd02',' ora #$03',' sta $dd02',' lda $dd00',' ora #$03',' sta $dd00',' lda #'+b(d.bg),' sta $d021',' lda #'+b(d.border),' sta $d020',
  ...(d.ecm?d.backgrounds.flatMap(function(c,i){return [' lda #'+b(c),' sta '+a(0xd021+i)];}):[]),
  ' lda #$00',' sta phase462',' sta tick462',' sta ready462',' sta front462',' sta stalls462',' lda #'+b(d.x),' sta camX462',' lda #'+b(d.y),' sta camY462',
+ ...(d.schedule?[' lda #$00',' sta scheduleFrame493',' sta nextFrame493',' lda #'+b(d.schedule[0].steps),' sta remainLo493',' lda #'+b(d.schedule[0].steps>>8),' sta remainHi493']:[]),
  ' ldx #$00','init462'];
  // Startup view is precomputed, copied with display blank. All 1000 visible cells.
  for(var p=0;p<4;p++){out.push(' lda '+a(0x6000+p*256)+',x',' sta '+a(0x0400+p*256)+',x',' lda '+a(0x6400+p*256)+',x',' sta '+a(0xd800+p*256)+',x');}
@@ -707,7 +736,7 @@ function build(d){
  ' lda tick462',' cmp #'+b(d.ticks),' bcs tickDue462',' inc tick462',' lda tick462',' cmp #'+b(d.ticks),' bcs tickDue462',' jmp irqDone462',
  'tickDue462',' lda phase462',' clc',' adc #'+b(d.pixels),' cmp #$08',' bcs coarse462',' sta phase462',' jsr regs462',' lda #$00',' sta tick462',' jmp irqDone462',
  'coarse462',' sec',' sbc #$08',' ldx ready462',' bne commit462',' inc stalls462',' jmp irqDone462',
- 'commit462',' sta phase462',' lda nextX462',' sta camX462',' lda nextY462',' sta camY462',' lda front462',' eor #$01',' sta front462',' beq flipA462',' lda #$2c',' jmp flip462','flipA462',' lda #$1c','flip462',' sta $d018',' jsr regs462',
+ 'commit462',' sta phase462',' lda nextX462',' sta camX462',' lda nextY462',' sta camY462',...(d.schedule?[' jsr scheduleCommit493']:[]),' lda front462',' eor #$01',' sta front462',' beq flipA462',' lda #$2c',' jmp flip462','flipA462',' lda #$1c','flip462',' sta $d018',' jsr regs462',
  // Commit color rows strictly top-to-bottom. 8 cycles/cell, 320/row.
  // Raster 252 is after visible display; first row written well before next badline.
  ...(d.uniform?[]:[' jsr commitColors462']),' lda #$00',' sta ready462',' sta tick462','irqDone462',' pla',' tay',' pla',' tax',' pla',' rti',
@@ -715,10 +744,11 @@ function build(d){
  function reg(dir,base,addr,fixed){if(dir===0)out.push(' lda #'+b(fixed|base));else{out.push(' lda phase462');if(dir<0)out.push(' eor #$07');out.push(' ora #'+b(base));}out.push(' sta '+addr);}
  // Keep 38 columns/24 rows on axes with fine movement, unchanged other axis.
  // TEST464: whole-character steps need no fine-scroll clipping.
- if(d.pixels===8)out.push(' lda #$08',' sta $d016',' lda #'+b(d.ecm?0x5b:0x1b),' sta $d011');
+ if(d.schedule)out.push(' ldx scheduleFrame493',' lda phase462',' eor phaseX493,x',' sta $d016',' lda phase462',' eor phaseY493,x',' ora #'+b(d.ecm?0x50:0x10),' sta $d011');
+ else if(d.pixels===8)out.push(' lda #$08',' sta $d016',' lda #'+b(d.ecm?0x5b:0x1b),' sta $d011');
  else {reg(d.dx,d.dx?0:8,'$d016',0);reg(d.dy,(d.dy?0x10:0x18)|(d.ecm?0x40:0),'$d011',3);}out.push(' rts','prepare462',' lda camX462',' sta nextX462',' lda camY462',' sta nextY462');
  function axis(dir,name,limit){if(!dir)return;if(dir<0)out.push(' inc '+name,' lda '+name,' cmp #'+b(limit),' bcc '+name+'OK',' lda #$00',' sta '+name,name+'OK');else out.push(' lda '+name,' bne '+name+'Dec',' lda #'+b(limit),' sta '+name,name+'Dec',' dec '+name);}
- axis(d.dx,'nextX462',d.w);axis(d.dy,'nextY462',d.h);
+ if(d.schedule)out.push(' jsr scheduleNext493');else {axis(d.dx,'nextX462',d.w);axis(d.dy,'nextY462',d.h);}
  out.push(' lda front462',' beq backB462',' lda #$04',' jmp backSet462','backB462',' lda #$08','backSet462',' sta dst462+1',' lda #$00',' sta dst462',' sta shadow462',' lda #$0c',' sta shadow462+1',' lda nextY462',' sta row462',' lda #$19',' sta left462',
  'rowLoop462',' ldx row462',' clc',' lda mapLo462,x',' adc nextX462',' sta src462',' lda mapHi462,x',' adc #$00',' sta src462+1',' clc',' lda colLo462,x',' adc nextX462',' sta col462',' lda colHi462,x',' adc #$00',' sta col462+1',
  ' ldy #$27','cellLoop462',
@@ -729,6 +759,7 @@ function build(d){
  // Two duplicated world rows make wrap copies contiguous. Disjoint storage.
  var mapBase=0x8000,colBase=0xa000;
  [['mapLo462',mapBase,false],['mapHi462',mapBase,true],['colLo462',colBase,false],['colHi462',colBase,true]].forEach(function(t){out.push(t[0]);bytes(out,Array.from({length:d.h},function(_,i){var addr=t[1]+i*d.w*2;return t[2]?addr>>8:addr&255;}));});
+ if(d.schedule)schedule493(out,d);
  out.push('signature462','!byte $52,$49,$43,$4f,$34,$36,$32','coreEnd462','*=$3000');bytes(out,d.charset);
  out.push('*=$3800','commitColors462');if(!d.uniform)for(var i=0;i<1000;i++)out.push(' lda '+a(0x0c00+i),' sta '+a(0xd800+i));out.push(' rts','colorEnd462');
  var v=viewport(d,d.x,d.y);while(v.chars.length<1024){v.chars.push(0);v.colors.push(0);}out.push('*=$6000');bytes(out,v.chars);out.push('*=$6400');bytes(out,v.colors);if(d.group466&&d.group466.present){out.push('*=$6800');out.push.apply(out,window.RICO_GROUP466.emit(d.group466));out.push('groupEnd462');}out.push('*='+a(mapBase));bytes(out,d.chars);out.push('*='+a(colBase));bytes(out,d.colors);
