@@ -83,7 +83,7 @@ function assemble(self,d,sid,t){
  var r=asm.assemble(doc.source,0x0801);
  if(!r||!r.success)throw Error('ASM: '+(r&&r.errors||[]).map(function(e){return e.message||String(e);}).slice(0,8).join(' | '));
  var q=asm.labels,coreEnd=q&&q.coreEnd462&&q.coreEnd462.value,colorEnd=q&&q.colorEnd462&&q.colorEnd462.value;
- if(r.start!==0x0801||r.end>0xc000||!(coreEnd>doc.core&&coreEnd<doc.core+0x1000)||!(colorEnd>0x3800&&colorEnd<=0x5000)||
+ if(r.start!==0x0801||r.end>(d.schedule494?0xd000:0xc000)||!(coreEnd>doc.core&&coreEnd<doc.core+0x1000)||!(colorEnd>0x3800&&colorEnd<=0x5000)||
    (d.group466&&d.group466.present&&(!q.groupEnd462||q.groupEnd462.value>0x8000)))throw Error('SID y video no caben sin solapar sus bancos de memoria.');
  var mem=asm.getMemory();
  for(var i=0;i<sid.bytes.length;i++)if(mem[sid.load+i]!==sid.bytes[i])throw Error('Los bytes originales del PSID no coinciden en RAM.');
