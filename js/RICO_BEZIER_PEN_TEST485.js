@@ -97,19 +97,23 @@
     drawGrid(c,s.cells);
   }
   function commit(c,s){
-    var cells=s.cells;if(!cells||!cells.size)return;
+    var cells=s.cells;if(!cells||!cells.size)return true;
     var ed=c.ed,recorder=root.RICO_TEST485_EDIT;
     var tx=recorder&&recorder.beforePen(c,s,cells);
-    ed.history.startEntry('Bezier Pen segment');
-    try{
-      cells.forEach(function(a){c.layer.setCell(Object.assign({},a));});
-      if(tx&&ed.history.addAction)ed.history.addAction('ricoBezierMetadata',{});
+    function write(){
+      ed.history.startEntry('Bezier Pen segment');
+      try{
+        cells.forEach(function(a){c.layer.setCell(Object.assign({},a));});
+        if(tx&&ed.history.addAction)ed.history.addAction('ricoBezierMetadata',{});
+      }finally{ed.history.endEntry();}
     }
-    finally{ed.history.endEntry();}
+    var strict=root.RICO_TEST490_STRICT;
+    if(strict&&strict.enabled(ed)){if(!strict.transact(ed,write).ok)return false;}else write();
     if(tx)recorder.afterPen(c,s,tx);
     if(ed.currentTile.addToRecentCharacters)ed.currentTile.addToRecentCharacters();
     if(c.tools.drawColor&&ed.currentTile.addToRecentColors)ed.currentTile.addToRecentColors();
     if(ed.graphic.invalidateAllCells)ed.graphic.invalidateAllCells();
+    return true;
   }
   function pointerDown(v,where,x,y){
     var d=v.editor.tools.drawTools,c=context(d),s=session(d,c);
@@ -150,7 +154,7 @@
       var closing=isClosing(s,s.endpoint);
       s.handle=endHandle(s,s.endpoint,s.handle);
       s.cells=cellsFor(c,s.anchor,s.out,s.endpoint,s.handle);
-      commit(c,s);s.segments++;s.paused=true;
+      if(!commit(c,s)){s.drag=false;s.endpoint=null;s.cells=new Map();s.preview=null;s.previewHandle=zero;drawGrid(c,s.cells);return true;}s.segments++;s.paused=true;
       if(closing){finish(d);if(c.ed.layers.updateLayerPreview)c.ed.layers.updateLayerPreview();return true;}
     }else{s.first=s.endpoint;s.firstOut=s.handle;}
     s.anchor=s.endpoint;s.out=s.handle;s.drag=false;s.endpoint=null;
