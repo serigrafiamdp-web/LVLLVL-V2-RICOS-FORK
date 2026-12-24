@@ -633,7 +633,7 @@ function ecm491(l,ts,ar,bg){
  });
  return {backgrounds:pal,chars:chars,colors:colors,charset:charset,glyphs:ids.size};
 }
-function assess(self,args){
+function assess(self,args,withSID){
  function no(reason){return {ok:false,reason:reason};}
  var ed=self&&self.editor,g=ed&&ed.graphic,fs=g&&g.frames,l=ed&&ed.layers&&ed.layers.getSelectedLayerObject();
  if(!fs||fs.length!==1||!l||!l.getType||l.getType()!=='grid'||!l.getScreenMode||!['textmode','c64standard'].includes(l.getScreenMode()))return no('requires single-frame standard text grid');
@@ -642,8 +642,8 @@ function assess(self,args){
  if(!DIR[cfg.type]||((DIR[cfg.type][0]&&DIR[cfg.type][1])&&cfg.diagonalEdgeMask===false)||!valid(Number(cfg.pixelsPerStep),1,8)||!valid(Number(cfg.ticksPerStep),1,255)||Number(f.charsetBank||1)!==1)return no('direction, step, ticks or bank unsupported');
  if(!w||!ar||w.width!==40||w.height!==25||!valid(ar.width,40,127)||!valid(ar.height,25,127)||ar.width*ar.height>4096)return no('requires 40x25 viewport and valid source dimensions');
  if(![w.x,w.y,ar.x,ar.y].every(Number.isInteger)||ar.x<0||ar.y<0||ar.x+ar.width>W||ar.y+ar.height>H||w.x<ar.x||w.y<ar.y||w.x+40>ar.x+ar.width||w.y+25>ar.y+ar.height)return no('invalid or out-of-bounds rectangles');
- if(args&&((args.gridWidth&&Number(args.gridWidth)!==40&&!(geo.normalized&&Number(args.gridWidth)===geo.normalized.width))||(args.gridHeight&&Number(args.gridHeight)!==25&&!(geo.normalized&&Number(args.gridHeight)===geo.normalized.height))||(args.mode&&!['standard','c64standard','extended'].includes(args.mode))||(args.type&&args.type!=='prg')||args.sidData||args.musicData||args.music==='sid'||args.music==='yes'))return no('export format, mode or SID request outside scope');
- var sid=window.RICO_TEST207_ORIGINAL_SID,st=sid&&sid.getState&&sid.getState();if(st&&st.enabled)return no('SID active');
+ if(args&&((args.gridWidth&&Number(args.gridWidth)!==40&&!(geo.normalized&&Number(args.gridWidth)===geo.normalized.width))||(args.gridHeight&&Number(args.gridHeight)!==25&&!(geo.normalized&&Number(args.gridHeight)===geo.normalized.height))||(args.mode&&!['standard','c64standard','extended'].includes(args.mode))||(args.type&&args.type!=='prg')||(!withSID&&(args.sidData||args.musicData||args.music==='sid'||args.music==='yes'))))return no('export format, mode or SID request outside scope');
+ var sid=window.RICO_TEST207_ORIGINAL_SID,st=sid&&sid.getState&&sid.getState();if(!withSID&&st&&st.enabled)return no('SID active');
  if(l.getColorPerMode&&l.getColorPerMode()!=='cell'||l.getBlockModeEnabled&&l.getBlockModeEnabled())return no('requires per-cell color and no block mode');
  var ts=l.getTileSet&&l.getTileSet();if(!ts||!ts.tileData||ts.tileData.length<256||ts.getTileWidth()!==8||ts.getTileHeight()!==8)return no('requires 8x8 charset');
  var rec=ts.getDocRecord&&ts.getDocRecord(),dt=rec&&rec.data||{},groups=dt.ricoGroupAnimationsV1||{};
@@ -846,4 +846,5 @@ ToPRGAdv.prototype.createPRG=function(args){args=args||{};var ed=this.editor,g=e
  var fake=proxy(this,l,ts),check=map.assess(fake,args);if(!check.ok)return old.apply(this,arguments);try{var d=map.collect(fake);if(d.w!==40||d.h!==25)return old.apply(this,arguments);var prg=assemble(this,build(map,d,p));console.info('[RICO467] TEST462 + hidden charset group',p.w,p.h,p.type,p.ticks,p.step);if(args.download!==false)window.download(prg,(args.filename||'MAP').replace(/\.prg$/i,'')+'_RICO467.prg','application/prg');return prg;}catch(e){console.error('[RICO467]',e);if(window.alert)window.alert(String(e.message||e));return false;}};
 window.RICO_GROUP467={plan:plan,build:build,assemble:assemble};
 })();
+
 
