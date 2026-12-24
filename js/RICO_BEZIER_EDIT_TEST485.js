@@ -120,11 +120,15 @@
   function apply(c,sc,before,after,p){
     if(p.conflict||selectionActive(c))return false;
     var h=c.ed.history;
-    h.startEntry('Edit Bezier curve');
-    try{
-      p.writes.forEach(function(a){c.layer.setCell(Object.assign({},a));});
-      if(h.addAction)h.addAction('ricoBezierMetadata',{});
-    }finally{h.endEntry();}
+    function write(){
+      h.startEntry('Edit Bezier curve');
+      try{
+        p.writes.forEach(function(a){c.layer.setCell(Object.assign({},a));});
+        if(h.addAction)h.addAction('ricoBezierMetadata',{});
+      }finally{h.endEntry();}
+    }
+    var strict=root.RICO_TEST490_STRICT;
+    if(strict&&strict.enabled(c.ed)){if(!strict.transact(c.ed,write).ok)return false;}else write();
     after.base=new Map(p.next.base);
     after.after=new Map();after.blocked=new Set();
     p.next.out.forEach(function(v,k){
@@ -257,8 +261,9 @@
     if(Number.isFinite(x)&&Number.isFinite(y))pointerMove(v,x,y);
     var drag=s.drag;
     if(s.changed&&s.pending){
-      if(s.scene.state!==drag.original||!apply(c,s.scene,drag.original,s.pending.after,plan(c,s.scene,drag.original,s.pending.after)))
-        warn('This curve overlaps cells changed since it was drawn. The edit was not applied, to protect the artwork.');
+      if(s.scene.state!==drag.original||!apply(c,s.scene,drag.original,s.pending.after,plan(c,s.scene,drag.original,s.pending.after))){
+        if(!(root.RICO_TEST490_STRICT&&root.RICO_TEST490_STRICT.enabled(c.ed)&&root.RICO_TEST488_HARDWARE.state(c.ed).rejectedUntil>Date.now()))warn('This curve overlaps cells changed since it was drawn. The edit was not applied, to protect the artwork.');
+      }
     }
     s.drag=null;s.pending=null;s.candidate=null;s.preview=null;s.changed=false;
     pen.drawGrid(c,new Map());return true;
