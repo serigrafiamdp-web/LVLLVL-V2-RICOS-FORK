@@ -443,6 +443,11 @@
   var status={version:473,last:null};
   function run(ed,format){
     try{
+      var strict=root.RICO_TEST490_STRICT;
+      if(strict&&strict.enabled(ed)){
+        var check=strict.analyze(ed,format);
+        if(!check.exact){status.last={downloaded:false,error:strict.reason(check)};root.alert('Strict Teletext: '+status.last.error+'\nCorrect the artwork or explicitly disable Strict to export an approximation.');return;}
+      }
       var src=readFrame(ed), enc=encodeScreen(src,format);
       var notes=[];
       if(enc.skippedHeader)notes.push('TTI reserves row 0 for the receiver header. Your first artwork row will not be transmitted. Use RAW BIN to retain all 25 rows.');
