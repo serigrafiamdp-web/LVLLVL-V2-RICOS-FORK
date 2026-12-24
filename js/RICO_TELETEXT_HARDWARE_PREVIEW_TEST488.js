@@ -1,5 +1,4 @@
-/* TEST488 — Teletext Level 1 hardware preview of the exact TTI/BIN export bytes.
- * Optional view only: no tile, cell, history or animation metadata changes. */
+/* TEST490 — Teletext Level 1 strict hardware preview; free mode remains optional. */
 (function(root){
 'use strict';
 var exp=root.RICO_TELETEXT_EXPORT473,tt=root.RICO_TEST468_TELETEXT,view=root.RICO_TEST472_VIEW;
@@ -81,7 +80,7 @@ function cachedEncoder(){
 }
 function getState(ed){
  var s=states.get(ed);
- if(!s){s={hardware:false,codes:false,format:'tti',next:0,cache:cachedEncoder(),result:null,error:'',status:'',pageKey:'',canvases:null};states.set(ed,s);}
+ if(!s){s={strict:true,hardware:true,codes:true,format:'tti',next:0,cache:cachedEncoder(),result:null,error:'',status:'',pageKey:'',canvases:null};states.set(ed,s);}
  return s;
 }
 function active(ed){return view.active(ed);}
@@ -137,6 +136,7 @@ function canvases(s){
 }
 function controlsHTML(suffix){
  return '<div id="ricoTT488'+suffix+'" style="display:none;flex:0 0 auto;align-items:center;gap:7px;white-space:nowrap;margin:0 8px" title="Teletext Level 1 export simulation">'+
+ '<label class="cb-container" title="Allow only exactly representable Teletext Level 1 artwork">Strict <input type="checkbox" id="ricoTTStrict490'+suffix+'" class="checkbox"/><span class="checkmark"></span></label>'+
  '<label class="cb-container" title="Show the real output of the selected Teletext export format">HW Preview <input type="checkbox" id="ricoTTHardware488'+suffix+'" class="checkbox"/><span class="checkmark"></span></label>'+
  '<label class="cb-container" title="Amber: spacing control; red: artwork or FLASH could not be reproduced">Codes <input type="checkbox" id="ricoTTCodes488'+suffix+'" class="checkbox"/><span class="checkmark"></span></label>'+
  '<select id="ricoTTFormat488'+suffix+'" title="TTI reserves row 0 for the broadcast header. RAW BIN uses all 25 rows." style="display:none;font-size:11px;max-width:66px"><option value="tti">TTI</option><option value="bin">BIN</option></select>'+
@@ -153,7 +153,8 @@ function sync(ed,s){
  ['', 'Mobile'].forEach(function(k){
   var wrap=document.getElementById('ricoTT488'+k),a=document.getElementById('ricoTTHardware488'+k),b=document.getElementById('ricoTTCodes488'+k),f=document.getElementById('ricoTTFormat488'+k),st=document.getElementById('ricoTTStatus488'+k);
   if(!wrap)return;
-  wrap.style.display=on?'inline-flex':'none';a.checked=s.hardware;b.checked=s.codes;f.value=s.format;
+  var strict=document.getElementById('ricoTTStrict490'+k);if(strict)strict.checked=s.strict;
+  wrap.style.display=on?'inline-flex':'none';a.checked=s.hardware;a.disabled=s.strict;b.checked=s.codes;f.value=s.format;
   f.style.display=s.hardware||s.codes?'':'none';
   st.style.display=s.hardware||s.codes?'':'none';
   if(st.textContent!==s.status)st.textContent=s.status;
@@ -169,7 +170,7 @@ function report(s,r,draft){
  s.status=bad.length?'! Row '+(bad[0]+1)+(bad.length>1?'+':''):n||header?'! '+(n+(header?1:0)):r.count+' ctrl';
  s.warning=!!(bad.length||n||header);
  s.message=r.count+' spacing control code(s); '+n+' differing cell(s).'+
- (bad.length?'\nCannot export row(s) '+bad.map(function(y){return y+1;}).join(', ')+'. Red outlined rows show the original artwork, not hardware output. All other rows remain simulated.\n'+
+ (bad.length?'\nCannot export row(s) '+bad.map(function(y){return y+1;}).join(', ')+'. Red outlined rows are '+(s.strict?'hidden in Strict mode until corrected.':'showing original artwork, not hardware output.')+' All other rows remain simulated.\n'+
   r.diagnostics.slice(0,6).map(function(d){return d.message;}).join('\n')+
   (r.diagnostics.length>6?'\n'+(r.diagnostics.length-6)+' more issue(s).':''):'')+
  (header?'\nTTI omits the artwork in the first row (broadcast header).':'')+
@@ -237,8 +238,18 @@ proto.drawGrid=function(x,y,w,h){
  var ed=this.editor;if(!ed)return oldGrid.apply(this,arguments);var s=getState(ed);
  if(ed.gridView2d&&ed.gridView2d!==this)return oldGrid.apply(this,arguments);
  if(!active(ed)||(!s.hardware&&!s.codes)){sync(ed,s);return oldGrid.apply(this,arguments);}
- var draft=draftReader(ed,this._rico488Tool||ed.tools.drawTools.tool),r=draft.suspend?null:compute(ed,s,draft,false);
- report(s,r,draft);sync(ed,s);
+ var draft=draftReader(ed,this._rico488Tool||ed.tools.drawTools.tool);
+ if(s.strict&&draft.suspend)draft={};
+ var r=draft.suspend?null:compute(ed,s,draft,false);
+ var blockedDraft=false;
+ if(s.strict&&draft.draft&&(!r||r.difference.length||r.enc.skippedHeader||Object.keys(r.invalidRows).length)){
+  draft={};r=compute(ed,s,draft,true);blockedDraft=true;
+ }
+ report(s,r,draft);
+ if(s.strict&&blockedDraft){s.status='Blocked draft';s.message='This drawing would require unavailable control-code cells. No invalid preview is shown.\n'+s.message;s.warning=true;}
+ if(s.strict&&s.rejectedUntil>Date.now()){s.status='Not painted';s.message=s.rejectedMessage+'\n'+s.message;s.warning=true;}
+ sync(ed,s);
+ if(s.strict&&!r&&this.context&&this.displayScale>0){this.context.save();this.context.fillStyle='#000';this.context.fillRect(x,y,w*this.displayScale,h*this.displayScale);this.context.restore();}
  if(r&&this.context&&this.displayScale>0){
   var ctx=this.context,scale=this.displayScale;
   ctx.save();
@@ -247,7 +258,13 @@ proto.drawGrid=function(x,y,w,h){
    if(s.hardware){
     var hidden=view.phase(now()),c=canvases(s)[hidden];
     ctx.imageSmoothingEnabled=false;
-    drawValid(ctx,r,c,x,y,scale);
+    if(s.strict){
+     var ww=r.src.width*CW,hh=r.src.height*CH;
+     ctx.drawImage(c,0,r.offset*CH,ww,hh,x,y,ww*scale,hh*scale);
+     ctx.fillStyle='#000';
+     Object.keys(r.invalidRows).forEach(function(row){ctx.fillRect(x,y+Number(row)*CH*scale,ww*scale,CH*scale);});
+     r.difference.forEach(function(d){ctx.fillRect(x+d.x*CW*scale,y+d.y*CH*scale,CW*scale,CH*scale);});
+    }else drawValid(ctx,r,c,x,y,scale);
     if(!draft.draft)cursor(this,x,y,scale,r);
    }
    if(s.codes)drawCodes(ctx,r,s,x,y,scale);
@@ -257,7 +274,7 @@ proto.drawGrid=function(x,y,w,h){
  return oldGrid.apply(this,arguments);
 };
 function change(ed,prop,value){
- var s=getState(ed);s[prop]=value;s.next=0;s.error='';s.status='';s.message='';
+ var s=getState(ed);if(prop==='hardware'&&s.strict&&!value)return; s[prop]=value;if(s.strict)s.hardware=true;if(prop==='strict'&&!value)s.hardware=false;s.rejectedUntil=0;s.next=0;s.error='';s.status='';s.message='';
  if(ed.graphic&&ed.graphic.redraw)ed.graphic.redraw();sync(ed,s);
 }
 if(typeof document!=='undefined'){
@@ -272,11 +289,12 @@ document.addEventListener('click',showDetails);document.addEventListener('keydow
 document.addEventListener('change',function(e){
  var t=e.target,id=t&&t.id,ed=root.g_app&&root.g_app.textModeEditor;
  if(!ed||!active(ed)||!id)return;
+ if(/^ricoTTStrict490(?:Mobile)?$/.test(id))change(ed,'strict',!!t.checked);
  if(/^ricoTTHardware488(?:Mobile)?$/.test(id))change(ed,'hardware',!!t.checked);
  if(/^ricoTTCodes488(?:Mobile)?$/.test(id))change(ed,'codes',!!t.checked);
  if(/^ricoTTFormat488(?:Mobile)?$/.test(id))change(ed,'format',t.value==='bin'?'bin':'tti');
 });
 }
 root.RICO_TEST488_HARDWARE={decodeRow:decodeRow,decodePage:decodePage,raster:raster,cachedEncoder:cachedEncoder,compute:compute,draftReader:draftReader,state:getState,change:change,controlsHTML:controlsHTML,drawValid:drawValid,report:report};
-console.info('[TEST489] Teletext hardware preview: retain valid rows and locate unencodable artwork. Strict TTI/BIN export unchanged.');
+console.info('[TEST490] Teletext hardware preview defaults to strict.');
 })(window);
