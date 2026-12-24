@@ -534,16 +534,24 @@ console.info('[TEST431] unified single-screen-source C64 scroll, all cardinal/pi
 if(typeof ToPRGAdv==='undefined'||window.RICO_TEST462_STABLE_SCROLL)return;
 var previous=ToPRGAdv.prototype.createPRG;
 var state={route:'idle',lastError:'',exports:0,reason:'',decision:null};
-// TEST463: normalize only absent rectangles in exact 40x25 documents.
-// Explicit cropped/invalid rectangles remain untouched; no project writes.
+// TEST491 — a larger editor viewport remains a larger source, but the VIC-II
+// displays 40x25 cells. Use an export-only camera, never resize the document.
 function geometry(self){
  var g=self.editor.graphic,f=g.frames[0],W=g.getGridWidth(),H=g.getGridHeight();
- var w=f.ricoWindowDimensionV1,ar=f.ricoScrollAreaV1,implicit=[];
- if(W===40&&H===25){
-  if(w==null){w={x:0,y:0,width:40,height:25};implicit.push('Window');}
-  if(ar==null){ar={x:0,y:0,width:40,height:25};implicit.push('Scroll Area');}
+ var w=f.ricoWindowDimensionV1,ar=f.ricoScrollAreaV1,implicit=[],normalized=null;
+ if(W>=40&&H>=25){
+  if(w==null){w={x:0,y:0,width:W,height:H};implicit.push('Window');}
+  if(ar==null){ar={x:0,y:0,width:W,height:H};implicit.push('Scroll Area');}
  }
- return {w:w,ar:ar,W:W,H:H,implicit:implicit};
+ if(w&&[w.x,w.y,w.width,w.height].every(Number.isInteger)&&w.width>=40&&w.height>=25&&
+    w.x>=0&&w.y>=0&&w.x+w.width<=W&&w.y+w.height<=H&&(w.width!==40||w.height!==25)){
+  normalized=Object.assign({},w);
+  // Preserve TEST397's one-column horizontal preview guard. For all other
+  // larger canvases the original camera origin is the start of the C64 view.
+  var guard=w.width===41&&w.height===25&&f.ricoMapScrollV1&&f.ricoMapScrollV1.type==='left'?1:0;
+  w=Object.assign({},w,{x:w.x+guard,width:40,height:25,clearOutside:false});
+ }
+ return {w:w,ar:ar,W:W,H:H,implicit:implicit,normalized:normalized};
 }
 var DIR={left:[-1,0],right:[1,0],up:[0,-1],down:[0,1],
  'diag-up-left':[-1,-1],'diag-up-right':[1,-1],'diag-down-left':[-1,1],'diag-down-right':[1,1],
@@ -553,6 +561,78 @@ function b(n){return '$'+(n&255).toString(16).padStart(2,'0');}
 function a(n){return '$'+(n&65535).toString(16).padStart(4,'0');}
 function bytes(out,arr){for(var i=0;i<arr.length;i+=16)out.push('!byte '+Array.from(arr.slice(i,i+16)).map(b).join(','));}
 function valid(n,lo,hi){return Number.isInteger(n)&&n>=lo&&n<=hi;}
+// Exact text-mode -> native extended-background encoding.
+// This changes only export bytes, not the artwork or the character index.
+// A mixed cell must have at least one color in the four-register palette.
+function ecm491(l,ts,ar,bg){
+ var pixels=new Map(),raw=[],bgNeed=new Set(),pairs=[],solidCount=new Map();
+ var zero=Array(8).fill(0),full=Array(8).fill(255);
+ function mask(t){
+  if(pixels.has(t))return pixels.get(t);
+  var p=ts.tileData[t]&&ts.tileData[t].data&&ts.tileData[t].data[0];
+  if(!p||p.length!==64)throw Error('missing 8x8 glyph '+t);
+  var b=Array.from({length:8},function(_,y){var v=0;for(var x=0;x<8;x++)if(p[y*8+x])v|=128>>x;return v;});
+  pixels.set(t,b);return b;
+ }
+ for(var y=0;y<ar.height;y++)for(var x=0;x<ar.width;x++){
+  var c=l.getCell({x:ar.x+x,y:ar.y+y,frame:0}),fg=Number(c.fc),bc=c.bc==null||c.bc===false||Number(c.bc)<0?bg:Number(c.bc),m=mask(Number(c.t)),solid=null;
+  if(fg===bc||m.every(function(v){return v===0;}))solid=bc;
+  else if(m.every(function(v){return v===255;}))solid=fg;
+  if(solid===null){bgNeed.add(bc);pairs.push([fg,bc]);}
+  else solidCount.set(solid,(solidCount.get(solid)||0)+1);
+  raw.push({m:m,fg:fg,bg:bc,solid:solid});
+ }
+ // Prefer original background colors. If they exceed the hardware limit,
+ // allow only an exact inverse-glyph representation with a 4-color cover.
+ var pal=Array.from(bgNeed).sort(function(a,b){return (a===bg?-1:b===bg?1:a-b);});
+ if(pal.length>4){
+  var edges=Array.from(new Set(pairs.map(function(p){return p.slice().sort(function(a,b){return a-b;}).join(',');}))).map(function(k){return k.split(',').map(Number);});
+  function cover(chosen){
+   var edge=edges.find(function(e){return !chosen.includes(e[0])&&!chosen.includes(e[1]);});
+   if(!edge)return chosen;
+   if(chosen.length===4)return null;
+   return cover(chosen.concat(edge[0]))||cover(chosen.concat(edge[1]));
+  }
+  pal=cover([]);if(!pal)throw Error('the map needs more than four simultaneous ECM background colors');
+ }
+ if(pal.length<4&&!pal.includes(bg))pal.unshift(bg);
+ Array.from(solidCount).sort(function(a,b){return b[1]-a[1]||a[0]-b[0];}).forEach(function(s){if(pal.length<4&&!pal.includes(s[0]))pal.push(s[0]);});
+ for(var i=0;pal.length<4&&i<16;i++)if(!pal.includes(i))pal.push(i);
+ var options=raw.map(function(c){
+  if(c.solid!==null)return pal.includes(c.solid)?[{m:zero,fg:c.fg,bg:c.solid}]:[{m:full,fg:c.solid,bg:pal[0]}];
+  var r=[];
+  if(pal.includes(c.bg))r.push({m:c.m,fg:c.fg,bg:c.bg});
+  if(pal.includes(c.fg))r.push({m:c.m.map(function(v){return v^255;}),fg:c.bg,bg:c.fg});
+  if(!r.length)throw Error('a cell has no exact ECM color combination');
+  return r;
+ });
+ var ids=new Map(),charset=new Uint8Array(2048);
+ function key(o){return o.m.join(',');}
+ function add(o){
+  var k=key(o);
+  if(!ids.has(k)){var id=ids.size;if(id>=64)throw Error('ECM requires more than 64 unique glyphs after exact remapping');ids.set(k,id);charset.set(o.m,id*8);}
+  return ids.get(k);
+ }
+ // Allocate the non-invertible glyphs first, then reuse any already
+ // allocated complementary mask before allocating a new slot.
+ options.forEach(function(o){if(o.length===1)add(o[0]);});
+ var chars=[],colors=[];
+ options.forEach(function(o){
+  var best=o.find(function(q){return ids.has(key(q));});
+  if(!best)best=o.slice().sort(function(a,b){return key(a).localeCompare(key(b));})[0];
+  chars.push((pal.indexOf(best.bg)<<6)|add(best));colors.push(best.fg);
+ });
+ // Independent decode check over every source pixel. Never export
+ // a lossy remapping under the native ECM route.
+ raw.forEach(function(c,i){
+  var code=chars[i],back=pal[code>>6],fore=colors[i];
+  for(var yy=0;yy<8;yy++)for(var xx=0;xx<8;xx++){
+   var expected=c.m[yy]&(128>>xx)?c.fg:c.bg,got=charset[(code&63)*8+yy]&(128>>xx)?fore:back;
+   if(expected!==got)throw Error('ECM pixel mismatch at source cell '+i);
+  }
+ });
+ return {backgrounds:pal,chars:chars,colors:colors,charset:charset,glyphs:ids.size};
+}
 function assess(self,args){
  function no(reason){return {ok:false,reason:reason};}
  var ed=self&&self.editor,g=ed&&ed.graphic,fs=g&&g.frames,l=ed&&ed.layers&&ed.layers.getSelectedLayerObject();
@@ -562,7 +642,7 @@ function assess(self,args){
  if(!DIR[cfg.type]||((DIR[cfg.type][0]&&DIR[cfg.type][1])&&cfg.diagonalEdgeMask===false)||!valid(Number(cfg.pixelsPerStep),1,8)||!valid(Number(cfg.ticksPerStep),1,255)||Number(f.charsetBank||1)!==1)return no('direction, step, ticks or bank unsupported');
  if(!w||!ar||w.width!==40||w.height!==25||!valid(ar.width,40,127)||!valid(ar.height,25,127)||ar.width*ar.height>4096)return no('requires 40x25 viewport and valid source dimensions');
  if(![w.x,w.y,ar.x,ar.y].every(Number.isInteger)||ar.x<0||ar.y<0||ar.x+ar.width>W||ar.y+ar.height>H||w.x<ar.x||w.y<ar.y||w.x+40>ar.x+ar.width||w.y+25>ar.y+ar.height)return no('invalid or out-of-bounds rectangles');
- if(args&&((args.gridWidth&&Number(args.gridWidth)!==40)||(args.gridHeight&&Number(args.gridHeight)!==25)||(args.mode&&args.mode!=='standard'&&args.mode!=='c64standard')||(args.type&&args.type!=='prg')||args.sidData||args.musicData||args.music==='sid'||args.music==='yes'))return no('export format, mode or SID request outside scope');
+ if(args&&((args.gridWidth&&Number(args.gridWidth)!==40&&!(geo.normalized&&Number(args.gridWidth)===geo.normalized.width))||(args.gridHeight&&Number(args.gridHeight)!==25&&!(geo.normalized&&Number(args.gridHeight)===geo.normalized.height))||(args.mode&&!['standard','c64standard','extended'].includes(args.mode))||(args.type&&args.type!=='prg')||args.sidData||args.musicData||args.music==='sid'||args.music==='yes'))return no('export format, mode or SID request outside scope');
  var sid=window.RICO_TEST207_ORIGINAL_SID,st=sid&&sid.getState&&sid.getState();if(st&&st.enabled)return no('SID active');
  if(l.getColorPerMode&&l.getColorPerMode()!=='cell'||l.getBlockModeEnabled&&l.getBlockModeEnabled())return no('requires per-cell color and no block mode');
  var ts=l.getTileSet&&l.getTileSet();if(!ts||!ts.tileData||ts.tileData.length<256||ts.getTileWidth()!==8||ts.getTileHeight()!==8)return no('requires 8x8 charset');
@@ -573,31 +653,40 @@ function assess(self,args){
  if(ts.getAnimatedType)for(var j=0;j<256;j++){var at=ts.getAnimatedType(j);if(at!==false&&at!==null&&at!==undefined&&at!=='')return no('native glyph animation active');}
  var bg=Number(l.getBackgroundColor(0));
  if(!valid(bg,0,15))return no('invalid background');
- var firstColor=null,uniform=true;
+ var firstColor=null,uniform=true,needsECM=!!(args&&args.mode==='extended');
  for(var y=0;y<ar.height;y++)for(var x=0;x<ar.width;x++){
   var c=l.getCell({x:ar.x+x,y:ar.y+y,frame:0});
-  if(!c||!valid(Number(c.t),0,255)||!valid(Number(c.fc),0,15)||c.fh||c.fv||c.rx||c.ry||c.rz||(c.bc!=null&&Number(c.bc)>=0&&Number(c.bc)!==bg))return no('cell code, color, transform or background unsupported');
+  if(!c||!valid(Number(c.t),0,255)||!valid(Number(c.fc),0,15)||c.fh||c.fv||c.rx||c.ry||c.rz||(c.bc!=null&&c.bc!==false&&Number(c.bc)>=0&&!valid(Number(c.bc),0,15)))return no('cell code, color, transform or background unsupported');
+  if(c.bc!=null&&c.bc!==false&&Number(c.bc)>=0&&Number(c.bc)!==bg)needsECM=true;
   if(firstColor===null)firstColor=Number(c.fc);else if(firstColor!==Number(c.fc))uniform=false;
+ }
+ var plan=null;
+ if(needsECM){
+  if(gp.present)return no('ECM remapping and group animation need a dedicated route');
+  try{plan=ecm491(l,ts,ar,bg);uniform=plan.colors.every(function(c){return c===plan.colors[0];});}
+  catch(e){return {ok:false,hard:true,reason:'native ECM: '+String(e.message||e),geometry:geo};}
  }
  // Minimum whole PAL frames between coarse steps, including worst-case phase remainder.
  // Conservative admission: a uniform map needs 2 frames; mixed colors need 3.
  // Outside this envelope keep the original engine, not a silently slowed export.
  var minimumTicks=Math.ceil((uniform?2:3)/Math.floor(8/Number(cfg.pixelsPerStep)));
- if(Number(cfg.ticksPerStep)<minimumTicks)return {ok:false,reason:'cadence exceeds conservative CPU budget',minimumTicks:minimumTicks,geometry:geo};
- return {ok:true,reason:uniform?'uniform colors':'mixed colors',geometry:geo};
+ if(Number(cfg.ticksPerStep)<minimumTicks)return {ok:false,reason:'cadence exceeds conservative CPU budget',minimumTicks:minimumTicks,geometry:geo,ecm:plan};
+ return {ok:true,reason:(plan?'native ECM, '+plan.glyphs+' glyphs; ':'')+(uniform?'uniform colors':'mixed colors'),geometry:geo,ecm:plan};
 }
 function eligible(self,args){return assess(self,args).ok;}
-function collect(self){
+function collect(self,args,check){
+ check=check||assess(self,args||{});
  var ed=self.editor,f=ed.graphic.frames[0],cfg=f.ricoMapScrollV1,geo=geometry(self),ar=geo.ar,w=geo.w,l=ed.layers.getSelectedLayerObject(),ts=l.getTileSet(),dir=DIR[cfg.type],chars=[],colors=[],charset=new Uint8Array(2048);
  for(var y=0;y<ar.height;y++){
-  var r=[],c=[];for(var x=0;x<ar.width;x++){var cell=l.getCell({x:ar.x+x,y:ar.y+y,frame:0});r.push(Number(cell.t));c.push(Number(cell.fc));}
+  var r=[],c=[];for(var x=0;x<ar.width;x++){var cell=l.getCell({x:ar.x+x,y:ar.y+y,frame:0}),i=y*ar.width+x;r.push(check.ecm?check.ecm.chars[i]:Number(cell.t));c.push(check.ecm?check.ecm.colors[i]:Number(cell.fc));}
   chars.push.apply(chars,r.concat(r));colors.push.apply(colors,c.concat(c));
  }
- for(var i=0;i<256;i++){
+ if(check.ecm)charset=check.ecm.charset;
+ else for(var i=0;i<256;i++){
   var p=ts.tileData[i]&&ts.tileData[i].data&&ts.tileData[i].data[0];if(!p||p.length!==64)throw Error('TEST462: missing glyph '+i);
   for(var y=0;y<8;y++)for(var x=0;x<8;x++)if(p[y*8+x])charset[i*8+y]|=128>>x;
  }
- return {type:cfg.type,dx:dir[0],dy:dir[1],w:ar.width,h:ar.height,x:w.x-ar.x,y:w.y-ar.y,ticks:Number(cfg.ticksPerStep),pixels:Number(cfg.pixelsPerStep),bg:Number(l.getBackgroundColor(0)),border:Number(l.getBorderColor(0))&15,chars:chars,colors:colors,uniform:colors.every(function(c){return c===colors[0];}),charset:charset,group466:window.RICO_GROUP466.plan(ts)};
+ return {type:cfg.type,dx:dir[0],dy:dir[1],w:ar.width,h:ar.height,x:w.x-ar.x,y:w.y-ar.y,ticks:Number(cfg.ticksPerStep),pixels:Number(cfg.pixelsPerStep),bg:Number(l.getBackgroundColor(0)),border:Number(l.getBorderColor(0))&15,chars:chars,colors:colors,uniform:colors.every(function(c){return c===colors[0];}),charset:charset,ecm:!!check.ecm,backgrounds:check.ecm&&check.ecm.backgrounds,glyphs:check.ecm&&check.ecm.glyphs,normalized:geo.normalized,group466:window.RICO_GROUP466.plan(ts)};
 }
 function viewport(d,x,y){var chars=[],colors=[];for(var r=0;r<25;r++)for(var c=0;c<40;c++){var i=mod(y+r,d.h)*2*d.w+mod(x+c,d.w);chars.push(d.chars[i]);colors.push(d.colors[i]);}return{chars:chars,colors:colors};}
 function build(d){
@@ -605,6 +694,7 @@ function build(d){
  '*=$2000','src462=$02','col462=$04','dst462=$06','shadow462=$08','row462=$0a','left462=$0b',
  'start462',' sei',' cld',' lda #$35',' sta $01',' lda #$7f',' sta $dc0d',' sta $dd0d',' lda $dc0d',' lda $dd0d',' lda #$00',' sta $d01a',' sta $d015',' sta $d011',
  ' lda $dd02',' ora #$03',' sta $dd02',' lda $dd00',' ora #$03',' sta $dd00',' lda #'+b(d.bg),' sta $d021',' lda #'+b(d.border),' sta $d020',
+ ...(d.ecm?d.backgrounds.flatMap(function(c,i){return [' lda #'+b(c),' sta '+a(0xd021+i)];}):[]),
  ' lda #$00',' sta phase462',' sta tick462',' sta ready462',' sta front462',' sta stalls462',' lda #'+b(d.x),' sta camX462',' lda #'+b(d.y),' sta camY462',
  ' ldx #$00','init462'];
  // Startup view is precomputed, copied with display blank. All 1000 visible cells.
@@ -625,8 +715,8 @@ function build(d){
  function reg(dir,base,addr,fixed){if(dir===0)out.push(' lda #'+b(fixed|base));else{out.push(' lda phase462');if(dir<0)out.push(' eor #$07');out.push(' ora #'+b(base));}out.push(' sta '+addr);}
  // Keep 38 columns/24 rows on axes with fine movement, unchanged other axis.
  // TEST464: whole-character steps need no fine-scroll clipping.
- if(d.pixels===8)out.push(' lda #$08',' sta $d016',' lda #$1b',' sta $d011');
- else {reg(d.dx,d.dx?0:8,'$d016',0);reg(d.dy,d.dy?0x10:0x18,'$d011',3);}out.push(' rts','prepare462',' lda camX462',' sta nextX462',' lda camY462',' sta nextY462');
+ if(d.pixels===8)out.push(' lda #$08',' sta $d016',' lda #'+b(d.ecm?0x5b:0x1b),' sta $d011');
+ else {reg(d.dx,d.dx?0:8,'$d016',0);reg(d.dy,(d.dy?0x10:0x18)|(d.ecm?0x40:0),'$d011',3);}out.push(' rts','prepare462',' lda camX462',' sta nextX462',' lda camY462',' sta nextY462');
  function axis(dir,name,limit){if(!dir)return;if(dir<0)out.push(' inc '+name,' lda '+name,' cmp #'+b(limit),' bcc '+name+'OK',' lda #$00',' sta '+name,name+'OK');else out.push(' lda '+name,' bne '+name+'Dec',' lda #'+b(limit),' sta '+name,name+'Dec',' dec '+name);}
  axis(d.dx,'nextX462',d.w);axis(d.dy,'nextY462',d.h);
  out.push(' lda front462',' beq backB462',' lda #$04',' jmp backSet462','backB462',' lda #$08','backSet462',' sta dst462+1',' lda #$00',' sta dst462',' sta shadow462',' lda #$0c',' sta shadow462+1',' lda nextY462',' sta row462',' lda #$19',' sta left462',
@@ -651,8 +741,9 @@ function choose(self,args){
  var ed=self&&self.editor,g=ed&&ed.graphic,fs=g&&g.frames||[],f=fs[0]||{},cfg=f.ricoMapScrollV1||{},l=ed&&ed.layers&&ed.layers.getSelectedLayerObject();
  var scroll=fs.some(function(frame){return frame&&frame.ricoMapScrollV1&&frame.ricoMapScrollV1.type;});
  if(!scroll)return {engine:'existing chain',reason:'not Map Scroll',map:false};
- var old=window.RICO_TEST431_UNIFIED,oldReason='outside TEST431/446 eligibility';
- if(old&&old.eligible(self,args)){
+ var old=window.RICO_TEST431_UNIFIED,oldReason='outside TEST431/446 eligibility',check=assess(self,args);
+ if(check.hard)return {engine:'blocked',reason:check.reason,map:true};
+ if(old&&!check.ecm&&old.eligible(self,args)){
   // Replicate the established TEST446 color-patch guard exactly.
   if(Number(cfg.pixelsPerStep)===8){
    try{var d8=old.collect(self),doc8=old.build(d8);
@@ -664,8 +755,8 @@ function choose(self,args){
   catch(e){oldReason='TEST446 preflight failed: '+String(e.message||e);}
   }
  }
- var check=assess(self,args);
- if(check.ok)return {engine:'TEST462',reason:check.reason,map:true,implicit:check.geometry.implicit,previous:oldReason};
+ if(check.ok)return {engine:'TEST462',reason:check.reason,map:true,implicit:check.geometry.implicit,normalized:check.geometry.normalized,viewport:check.geometry.w,source:check.geometry.ar,ecm:!!check.ecm,glyphs:check.ecm&&check.ecm.glyphs,previous:oldReason};
+ if(check.minimumTicks&&(check.ecm||check.geometry.normalized))return {engine:'TEST462 cadence choice',reason:check.reason,map:true,requestedTicks:Number(cfg.ticksPerStep),minimumTicks:check.minimumTicks};
  // Do not re-enter TEST431 after its own preflight rejected the 8px project.
  if((Number(cfg.pixelsPerStep)===8&&oldReason.indexOf('TEST431')===0)||(Number(cfg.pixelsPerStep)===4&&oldReason.indexOf('TEST446')===0)){
   if(check.minimumTicks)return {engine:'TEST462 cadence choice',reason:oldReason+'; '+check.reason,map:true,requestedTicks:Number(cfg.ticksPerStep),minimumTicks:check.minimumTicks};
@@ -694,16 +785,16 @@ ToPRGAdv.prototype.createPRG=function(args){
   return previous.apply(this,arguments);
  }
  try{
-  var data=collect(this);if(overrideTicks!==null)data.ticks=overrideTicks;var prg=assemble(this,data);
-  state.route='TEST462 '+data.type+' '+data.pixels+'px/'+data.ticks+'T '+(data.uniform?'uniform':'mixed colors')+(data.group466&&data.group466.present?' + GROUP466':'');state.exports++;
+  var data=collect(this,args);if(overrideTicks!==null)data.ticks=overrideTicks;var prg=assemble(this,data);
+  state.route=(data.ecm||data.normalized?'TEST491 ':'TEST462 ')+data.type+' '+data.pixels+'px/'+data.ticks+'T '+(data.uniform?'uniform':'mixed colors')+(data.ecm?' ECM '+data.glyphs+'/64 glyphs':'')+(data.group466&&data.group466.present?' + GROUP466':'');state.exports++;
   console.info('[RICO MAP SCROLL ROUTER]',state.route);
-  if(args.download!==false){var fn=args.filename||'RICO_MAP_SCROLL.prg';fn=fn.replace(/\.prg$/i,'')+'_RICO462.prg';window.download(prg,fn,'application/prg');}
+  if(args.download!==false){var fn=args.filename||'RICO_MAP_SCROLL.prg';fn=fn.replace(/\.prg$/i,'')+(data.ecm||data.normalized?'_RICO491.prg':'_RICO462.prg');window.download(prg,fn,'application/prg');}
   return prg;
  }catch(e){state.lastError=String(e.message||e);state.route='ERROR';console.error('[RICO MAP SCROLL ROUTER]',e);if(window.alert)window.alert('Map Scroll: '+state.lastError);return false;}
 };
 window.RICO_MAP_SCROLL_ROUTER={choose:choose,geometry:geometry,state:state};
-window.RICO_TEST462_STABLE_SCROLL={state:state,eligible:eligible,assess:assess,collect:collect,build:build,viewport:viewport,assemble:assemble};
-console.info('[TEST462] experimental PAL large-map synchronized renderer installed');
+window.RICO_TEST462_STABLE_SCROLL={state:state,eligible:eligible,assess:assess,collect:collect,build:build,viewport:viewport,assemble:assemble,ecm491:ecm491};
+console.info('[TEST491] synchronized large-map renderer with export-only viewport and exact native ECM remapping installed');
 })();
 
 /* TEST467: large horizontal clipped group, hidden charset worker on existing TEST462 map renderer. */
@@ -755,3 +846,4 @@ ToPRGAdv.prototype.createPRG=function(args){args=args||{};var ed=this.editor,g=e
  var fake=proxy(this,l,ts),check=map.assess(fake,args);if(!check.ok)return old.apply(this,arguments);try{var d=map.collect(fake);if(d.w!==40||d.h!==25)return old.apply(this,arguments);var prg=assemble(this,build(map,d,p));console.info('[RICO467] TEST462 + hidden charset group',p.w,p.h,p.type,p.ticks,p.step);if(args.download!==false)window.download(prg,(args.filename||'MAP').replace(/\.prg$/i,'')+'_RICO467.prg','application/prg');return prg;}catch(e){console.error('[RICO467]',e);if(window.alert)window.alert(String(e.message||e));return false;}};
 window.RICO_GROUP467={plan:plan,build:build,assemble:assemble};
 })();
+
