@@ -539,7 +539,7 @@ var state={route:'idle',lastError:'',exports:0,reason:'',decision:null};
 function geometry(self){
  var g=self.editor.graphic,f=g.frames[0],W=g.getGridWidth(),H=g.getGridHeight();
  var w=f.ricoWindowDimensionV1,ar=f.ricoScrollAreaV1,implicit=[],normalized=null;
- var cfg=f.ricoMapScrollV1||{},dir=DIR[cfg.type],minH=dir&&dir[1]&&Number(cfg.pixelsPerStep)<8&&cfg.diagonalEdgeMask!==false?24:25;
+ var cfg=f.ricoMapScrollV1||{},dir=DIR[cfg.type],minH=dir?24:25;
  if(W>=40&&H>=minH){
   if(w==null){w={x:0,y:0,width:W,height:H};implicit.push('Window');}
   if(ar==null){ar={x:0,y:0,width:W,height:H};implicit.push('Scroll Area');}
@@ -640,7 +640,7 @@ function assess(self,args,withSID){
  if(!fs||fs.length!==1||!l||!l.getType||l.getType()!=='grid'||!l.getScreenMode||!['textmode','c64standard'].includes(l.getScreenMode()))return no('requires single-frame standard text grid');
  if(!ed.layers.getLayers||!Array.isArray(ed.layers.getLayers())||ed.layers.getLayers().filter(function(k){return k&&k.type==='grid';}).length!==1)return no('requires exactly one grid layer');
  var f=fs[0],cfg=f.ricoMapScrollV1||{},geo=geometry(self),w=geo.w,ar=geo.ar,W=geo.W,H=geo.H;
- if(!DIR[cfg.type]||((DIR[cfg.type][0]&&DIR[cfg.type][1])&&cfg.diagonalEdgeMask===false)||!valid(Number(cfg.pixelsPerStep),1,8)||!valid(Number(cfg.ticksPerStep),1,255)||Number(f.charsetBank||1)!==1)return no('direction, step, ticks or bank unsupported');
+ if(!DIR[cfg.type]||((DIR[cfg.type][0]&&DIR[cfg.type][1])&&cfg.diagonalEdgeMask===false&&Number(cfg.pixelsPerStep)<8)||!valid(Number(cfg.pixelsPerStep),1,8)||!valid(Number(cfg.ticksPerStep),1,255)||Number(f.charsetBank||1)!==1)return no('direction, step, ticks or bank unsupported');
  if(!w||!ar||w.width!==40||w.height!==25||!valid(ar.width,40,127)||!valid(ar.height,geo.minH,127)||ar.width*ar.height>4096)return no('requires 40x25 viewport and valid source dimensions');
  if(![w.x,w.y,ar.x,ar.y].every(Number.isInteger)||ar.x<0||ar.y<0||ar.x+ar.width>W||ar.y+ar.height>H||w.x<ar.x||w.y<ar.y||w.x+40>ar.x+ar.width||w.y+geo.visibleHeight>ar.y+ar.height)return no('invalid or out-of-bounds rectangles');
  if(args&&((args.gridWidth&&Number(args.gridWidth)!==40&&!(geo.normalized&&Number(args.gridWidth)===geo.normalized.width))||(args.gridHeight&&Number(args.gridHeight)!==25&&!(geo.normalized&&Number(args.gridHeight)===geo.normalized.height))||(args.mode&&!['standard','c64standard','extended'].includes(args.mode))||(args.type&&args.type!=='prg')||(!withSID&&(args.sidData||args.musicData||args.music==='sid'||args.music==='yes'))))return no('export format, mode or SID request outside scope');
@@ -687,7 +687,7 @@ function collect(self,args,check){
   var p=ts.tileData[i]&&ts.tileData[i].data&&ts.tileData[i].data[0];if(!p||p.length!==64)throw Error('TEST462: missing glyph '+i);
   for(var y=0;y<8;y++)for(var x=0;x<8;x++)if(p[y*8+x])charset[i*8+y]|=128>>x;
  }
- return {type:cfg.type,dx:dir[0],dy:dir[1],w:ar.width,h:ar.height,x:w.x-ar.x,y:w.y-ar.y,ticks:Number(cfg.ticksPerStep),pixels:Number(cfg.pixelsPerStep),bg:Number(l.getBackgroundColor(0)),border:Number(l.getBorderColor(0))&15,chars:chars,colors:colors,uniform:colors.every(function(c){return c===colors[0];}),charset:charset,ecm:!!check.ecm,backgrounds:check.ecm&&check.ecm.backgrounds,glyphs:check.ecm&&check.ecm.glyphs,normalized:geo.normalized,group466:window.RICO_GROUP466.plan(ts)};
+ return {type:cfg.type,dx:dir[0],dy:dir[1],w:ar.width,h:ar.height,x:w.x-ar.x,y:w.y-ar.y,ticks:Number(cfg.ticksPerStep),pixels:Number(cfg.pixelsPerStep),bg:Number(l.getBackgroundColor(0)),border:Number(l.getBorderColor(0))&15,chars:chars,colors:colors,uniform:colors.every(function(c){return c===colors[0];}),charset:charset,ecm:!!check.ecm,backgrounds:check.ecm&&check.ecm.backgrounds,glyphs:check.ecm&&check.ecm.glyphs,normalized:geo.normalized,visibleHeight:geo.visibleHeight,group466:window.RICO_GROUP466.plan(ts)};
 }
 function viewport(d,x,y){var chars=[],colors=[];for(var r=0;r<25;r++)for(var c=0;c<40;c++){var i=mod(y+r,d.h)*2*d.w+mod(x+c,d.w);chars.push(d.chars[i]);colors.push(d.colors[i]);}return{chars:chars,colors:colors};}
 // TEST493: prefetch the correct origin/direction before the next frame starts.
@@ -717,7 +717,82 @@ function schedule493(out,d){
  out.push('durLo493');bytes(out,sc.map(function(f){return f.steps&255;}));
  out.push('durHi493');bytes(out,sc.map(function(f){return f.steps>>8;}));
 }
+// TEST494: frame time is independent of the pixel/coarse scroll timer.
+// A permanent origin screen in VIC bank 1 makes every frame boundary atomic,
+// even if an old screen prefetch was interrupted. Two mutable screen slots
+// remain available for scrolling; a generation token rejects stale work.
+function build494(d){
+ var sc=d.schedule,base=build(Object.assign({},d,{schedule:null,schedule494:false})),s=base;
+ function once(k,v){if(s.split(k).length!==2)throw Error('TEST494 ASM anchor: '+k.slice(0,80));s=s.replace(k,v);}
+ function splice(start,end,v){var a=s.indexOf(start),z=s.indexOf(end,a+start.length);if(a<0||z<0)throw Error('TEST494 ASM range: '+start);s=s.slice(0,a)+(start[0]==='\n'?'\n':'')+v+(end[0]==='\n'?'':'\n')+s.slice(z);}
+ var bgY=(d.ecm?0x40:0)|0x10,stillY=bgY|(d.h===24||d.visibleHeight===24?0:8)|3;
+ once(' lda $dd00\n ora #$03\n sta $dd00',' lda $dd00\n and #$fc\n ora #$02\n sta $dd00');
+ once(' inx\n bne init462\n jsr prepare462\n lda #$01\n sta ready462\n lda #$1c',' inx\n bne init462\n jsr init494\n jsr prepare462\n lda #$01\n sta ready462\n lda #$8c');
+ splice('\nmain462\n','\nirq462\n',[
+  'main462',' lda ready462',' bne main462',' lda generation494',' sta workerGen494',' jsr prepare462',
+  ' sei',' lda workerGen494',' cmp generation494',' bne discard494',' lda #$01',' sta ready462',
+  'discard494',' cli',' jmp main462'].join('\n'));
+ splice(' lda tick462\n','\nirqDone462\n',' jsr tick494');
+ splice('\nregs462\n','\nprepare462\n',[
+  'regs462',' ldx scheduleFrame493',' lda pixels494,x',' cmp #$08',' beq whole494',
+  ' lda moveX494,x',' beq fixedX494',' lda phase462',' eor phaseX494,x',' jmp storeX494',
+  'fixedX494',' lda #$08','storeX494',' sta $d016',
+  ' lda moveY494,x',' beq fixedY494',' lda phase462',' eor phaseY494,x',' ora #'+b(bgY),' jmp storeY494',
+  'fixedY494',' lda #'+b(stillY),'storeY494',' sta $d011',' rts',
+  'whole494',' lda #$08',' sta $d016',' lda #'+b(stillY),' sta $d011',' rts'].join('\n'));
+ splice('\nprepare462\n',' lda front462\n',[
+  'prepare462',' lda camX462',' sta nextX462',' lda camY462',' sta nextY462',' jsr next494'].join('\n'));
+ splice(' lda front462\n','\nbackSet462\n',[
+  ' lda front462',' beq chooseB494',' lda #$00',' sta nextFront494',' lda #$68',' jmp backSet462',
+  'chooseB494',' lda #$01',' sta nextFront494',' lda #$6c'].join('\n'));
+ var o=[
+  'init494',' lda #$00',' sta scheduleFrame493',' sta generation494',' sta workerGen494',' jsr reset494',' rts',
+  'reset494',' ldx scheduleFrame493',' lda durLo494,x',' sta remainLo494',' lda durHi494,x',' sta remainHi494',
+  ' lda #$00',' sta phase462',' sta tick462',' sta ready462',' lda #'+b(d.x),' sta camX462',' lda #'+b(d.y),' sta camY462',' lda #$02',' sta front462',' rts',
+  'tick494',' lda remainLo494',' bne dec494',' dec remainHi494','dec494',' dec remainLo494',
+  ' lda remainLo494',' ora remainHi494',' bne moveTick494',
+  // Frame boundaries have precedence over coarse updates. Always display the
+  // immutable origin; no worker completion is necessary to change frames.
+  ' inc generation494',' ldx scheduleFrame493',' inx',' cpx #'+b(sc.length),' bcc frameOK494',' ldx #$00',
+  'frameOK494',' stx scheduleFrame493',' jsr reset494',' lda #$8c',' sta $d018',' jsr regs462',
+  ...(d.uniform?[]:[' jsr originColors494']),' rts',
+  'moveTick494',' ldx scheduleFrame493',' lda tick462',' cmp ticks494,x',' bcs due494',
+  ' inc tick462',' lda tick462',' cmp ticks494,x',' bcc noTick494',
+  'due494',' lda phase462',' clc',' adc pixels494,x',' cmp #$08',' bcs coarse494',' sta phase462',' jsr regs462',' lda #$00',' sta tick462',' rts',
+  'coarse494',' sec',' sbc #$08',' ldx ready462',' bne commit494',' inc stalls462','noTick494',' rts',
+  'commit494',' sta phase462',' lda nextX462',' sta camX462',' lda nextY462',' sta camY462',
+  ' lda nextFront494',' sta front462',' beq flipA494',' lda #$bc',' jmp flip494','flipA494',' lda #$ac','flip494',' sta $d018',' jsr regs462',
+  ...(d.uniform?[]:[' jsr commitColors462']),' lda #$00',' sta ready462',' sta tick462',' rts',
+  'next494',' ldx scheduleFrame493'
+ ];
+ function move(ax,name,limit){
+  o.push(' lda move'+ax+'494,x',' beq done'+ax+'494',' lda phase'+ax+'494,x',' beq dec'+ax+'494',
+   ' inc '+name,' lda '+name,' cmp #'+b(limit),' bcc done'+ax+'494',' lda #$00',' sta '+name,' jmp done'+ax+'494',
+   'dec'+ax+'494',' lda '+name,' bne doDec'+ax+'494',' lda #'+b(limit),' sta '+name,'doDec'+ax+'494',' dec '+name,'done'+ax+'494');
+ }
+ move('X','nextX462',d.w);move('Y','nextY462',d.h);o.push(' rts');
+ ['scheduleFrame493','generation494','workerGen494','remainLo494','remainHi494','nextFront494'].forEach(function(k){o.push(k,'!byte $00');});
+ [['moveX494',function(f){return f.dx?1:0;}],['moveY494',function(f){return f.dy?1:0;}],
+  ['phaseX494',function(f){return f.dx<0?7:0;}],['phaseY494',function(f){return f.dy<0?7:0;}],
+  ['ticks494',function(f){return f.ticks;}],['pixels494',function(f){return f.pixels;}],
+  ['durLo494',function(f){return f.duration&255;}],['durHi494',function(f){return f.duration>>8;}]].forEach(function(t){o.push(t[0]);bytes(o,sc.map(t[1]));});
+ once('signature462\n',o.join('\n')+'\nsignature462\n');
+ // Origin screen and worker screens reside in VIC bank 1. The original
+ // charset is still present at $3000 for the established SID memory layout.
+ var cs=['*=$7000'];bytes(cs,d.charset);
+ once('*=$8000\n',cs.join('\n')+'\n*=$8000\n');
+ // Split the immutable color copy between spare $7800-$7FFF and
+ // $C000-$CFFF. Never execute through the VIC/SID I/O window at $D000.
+ if(!d.uniform){
+  var cc=['*=$c000','originColors494'],tail=['*=$7800','originTail494'];
+  for(var i=0;i<1000;i++)(i<666?cc:tail).push(' lda '+a(0x6400+i),' sta '+a(0xd800+i));
+  cc.push(' jmp originTail494','originEnd494');tail.push(' rts','originTailEnd494');
+  once('*=$8000\n',tail.join('\n')+'\n*=$8000\n');s+=cc.join('\n')+'\n';
+ }
+ return s;
+}
 function build(d){
+ if(d.schedule494&&d.schedule)return build494(d);
  var out=['; TEST462 PAL: prefetch hidden screen, uniform color fast path, raster-safe coarse commit','*=$0801','!byte $0b,$08,$0a,$00,$9e,$38,$31,$39,$32,$00,$00,$00',
  '*=$2000','src462=$02','col462=$04','dst462=$06','shadow462=$08','row462=$0a','left462=$0b',
  'start462',' sei',' cld',' lda #$35',' sta $01',' lda #$7f',' sta $dc0d',' sta $dd0d',' lda $dc0d',' lda $dd0d',' lda #$00',' sta $d01a',' sta $d015',' sta $d011',
@@ -745,8 +820,8 @@ function build(d){
  // Keep 38 columns/24 rows on axes with fine movement, unchanged other axis.
  // TEST464: whole-character steps need no fine-scroll clipping.
  if(d.schedule)out.push(' ldx scheduleFrame493',' lda phase462',' eor phaseX493,x',' sta $d016',' lda phase462',' eor phaseY493,x',' ora #'+b(d.ecm?0x50:0x10),' sta $d011');
- else if(d.pixels===8)out.push(' lda #$08',' sta $d016',' lda #'+b(d.ecm?0x5b:0x1b),' sta $d011');
- else {reg(d.dx,d.dx?0:8,'$d016',0);reg(d.dy,(d.dy?0x10:0x18)|(d.ecm?0x40:0),'$d011',3);}out.push(' rts','prepare462',' lda camX462',' sta nextX462',' lda camY462',' sta nextY462');
+ else if(d.pixels===8)out.push(' lda #$08',' sta $d016',' lda #'+b((d.ecm?0x40:0)|(d.visibleHeight===24?0x13:0x1b)),' sta $d011');
+ else {reg(d.dx,d.dx?0:8,'$d016',0);reg(d.dy,(d.dy||d.visibleHeight===24?0x10:0x18)|(d.ecm?0x40:0),'$d011',3);}out.push(' rts','prepare462',' lda camX462',' sta nextX462',' lda camY462',' sta nextY462');
  function axis(dir,name,limit){if(!dir)return;if(dir<0)out.push(' inc '+name,' lda '+name,' cmp #'+b(limit),' bcc '+name+'OK',' lda #$00',' sta '+name,name+'OK');else out.push(' lda '+name,' bne '+name+'Dec',' lda #'+b(limit),' sta '+name,name+'Dec',' dec '+name);}
  if(d.schedule)out.push(' jsr scheduleNext493');else {axis(d.dx,'nextX462',d.w);axis(d.dy,'nextY462',d.h);}
  out.push(' lda front462',' beq backB462',' lda #$04',' jmp backSet462','backB462',' lda #$08','backSet462',' sta dst462+1',' lda #$00',' sta dst462',' sta shadow462',' lda #$0c',' sta shadow462+1',' lda nextY462',' sta row462',' lda #$19',' sta left462',
@@ -765,7 +840,7 @@ function build(d){
  var v=viewport(d,d.x,d.y);while(v.chars.length<1024){v.chars.push(0);v.colors.push(0);}out.push('*=$6000');bytes(out,v.chars);out.push('*=$6400');bytes(out,v.colors);if(d.group466&&d.group466.present){out.push('*=$6800');out.push.apply(out,window.RICO_GROUP466.emit(d.group466));out.push('groupEnd462');}out.push('*='+a(mapBase));bytes(out,d.chars);out.push('*='+a(colBase));bytes(out,d.colors);
  return out.join('\n')+'\n';
 }
-function assemble(self,d){var asm=g_app&&g_app.assembler;if(!asm||!asm.assemble)throw Error('TEST462 assembler unavailable');var src=build(d),r=asm.assemble(src,0x0801);if(!r||!r.success)throw Error('TEST462 ASM: '+(r&&r.errors||[]).map(function(e){return e.message||String(e);}).slice(0,8).join(' | '));if(r.start!==0x0801||r.end>0xc000||!asm.labels||!asm.labels.coreEnd462||asm.labels.coreEnd462.value>=0x3000||!asm.labels.colorEnd462||asm.labels.colorEnd462.value>=0x6000||(d.group466&&d.group466.present&&(!asm.labels.groupEnd462||asm.labels.groupEnd462.value>0x8000)))throw Error('TEST462 memory layout');var mem=asm.getMemory(),prg=new Uint8Array(r.end-r.start+2);prg[0]=1;prg[1]=8;for(var i=r.start;i<r.end;i++)prg[i-r.start+2]=mem[i];self.prg=prg;return prg;}
+function assemble(self,d){var asm=g_app&&g_app.assembler;if(!asm||!asm.assemble)throw Error('TEST462 assembler unavailable');var src=build(d),r=asm.assemble(src,0x0801);if(!r||!r.success)throw Error('TEST462 ASM: '+(r&&r.errors||[]).map(function(e){return e.message||String(e);}).slice(0,8).join(' | '));if(r.start!==0x0801||r.end>(d.schedule494?0xd000:0xc000)||!asm.labels||!asm.labels.coreEnd462||asm.labels.coreEnd462.value>=0x3000||!asm.labels.colorEnd462||asm.labels.colorEnd462.value>=0x6000||(d.group466&&d.group466.present&&(!asm.labels.groupEnd462||asm.labels.groupEnd462.value>0x8000)))throw Error('TEST462 memory layout');var mem=asm.getMemory(),prg=new Uint8Array(r.end-r.start+2);prg[0]=1;prg[1]=8;for(var i=r.start;i<r.end;i++)prg[i-r.start+2]=mem[i];self.prg=prg;return prg;}
 // Preserve the existing TEST431 / TEST446 route where it would actually build.
 // TEST462 handles the remaining compatible fine-scroll projects. No new renderer.
 function choose(self,args){
